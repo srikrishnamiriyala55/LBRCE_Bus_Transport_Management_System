@@ -20,6 +20,7 @@ Thumbs.db
 *-report.xlsx
 *-report.pdf
 tmp/
+scripts/__pycache__/
 
 # Keep credentials and deployment secrets outside source control
 .env

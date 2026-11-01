@@ -1,0 +1,2298 @@
+{
+  "source": "https://www.lbrce.ac.in/studentcorner_pages/transportation.php",
+  "retrieved": "2026-11-01",
+  "routes": [
+    {
+      "code": "S1",
+      "title": "S1 Route",
+      "stops": [
+        {
+          "name": "NIDAMANURU",
+          "fee": 28000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "ENIKEPADU",
+          "fee": 28000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "PRASADAMPADU",
+          "fee": 28000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "RAMAVARAPADU",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "ERRAKATTA",
+          "fee": 27000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S2",
+      "title": "S2 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "SINGH NAGAR",
+          "fee": 26000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "ANDHRA PRABHA COLONY",
+          "fee": 26000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "YSR RING ROAD",
+          "fee": 25000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "JAKAMPUDI",
+          "fee": 23000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "K.TADEPALLI",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "VEELAGALERU",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "KANDULAPADU X ROAD",
+          "fee": 18000,
+          "time": "8:05 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S3",
+      "title": "S3 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "RAMAVARAPPADU RING",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "KOTHURU TADEPALLI",
+          "fee": 23000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "JAKAMPUDI",
+          "fee": 23000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "lotusland",
+          "fee": 26000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "SENTINIY HOSPITAL",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "CURREENCY NAGAR",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "SARADA COLLEGE",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "MILK PROJECT",
+          "fee": 25000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "VELAGALERU",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "BUDAMERU VANTENA",
+          "fee": 27000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "ATHKURU",
+          "fee": 14000,
+          "time": "8:15 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S4",
+      "title": "S4 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "ESI",
+          "fee": 27000,
+          "time": "7 20",
+          "review": false
+        },
+        {
+          "name": "Gunadala Vantena",
+          "fee": 27000,
+          "time": "7 20",
+          "review": false
+        },
+        {
+          "name": "Gunadala Centre",
+          "fee": 27000,
+          "time": "7 22",
+          "review": false
+        },
+        {
+          "name": "Padavala Revu",
+          "fee": 27000,
+          "time": "7 15",
+          "review": false
+        },
+        {
+          "name": "Cancer Hospital",
+          "fee": 27000,
+          "time": "7 30",
+          "review": false
+        },
+        {
+          "name": "BRTS Road",
+          "fee": 27000,
+          "time": "7 30",
+          "review": false
+        },
+        {
+          "name": "Madura Nagar Junction",
+          "fee": 27000,
+          "time": "7 32",
+          "review": false
+        },
+        {
+          "name": "Kendriya Vidyalaya",
+          "fee": 27000,
+          "time": "7 34",
+          "review": false
+        },
+        {
+          "name": "Sri Chaitanya School",
+          "fee": 27000,
+          "time": "7 36",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S5",
+      "title": "S5 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "KOTHAVANTENA MANDIRAM",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "VIJAYA TAKIES",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "RAMA MANDIRAM",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "ELURU LAKULU",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PEZZONI PETA",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "TUMMALAPALEM",
+          "fee": 22000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "GOLLAPUDI MAILU RAI",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "ESI",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "PADAVALA REEVU",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S6",
+      "title": "S6 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "FOOD JUNCTION",
+          "fee": 27000,
+          "time": "7:30 AM",
+          "review": false
+        },
+        {
+          "name": "SARADA COLLEGE",
+          "fee": 27000,
+          "time": "7:32 AM",
+          "review": false
+        },
+        {
+          "name": "YERRAKATTA",
+          "fee": 27000,
+          "time": "7:35 AM",
+          "review": false
+        },
+        {
+          "name": "CHITTINAGAR",
+          "fee": 25000,
+          "time": "7:40 AM",
+          "review": false
+        },
+        {
+          "name": "SORANGAM",
+          "fee": 25000,
+          "time": "7:45 AM",
+          "review": false
+        },
+        {
+          "name": "Y JUNCTION",
+          "fee": 24000,
+          "time": "7:50 AM",
+          "review": false
+        },
+        {
+          "name": "ONE CENTER",
+          "fee": 24000,
+          "time": "7:52 AM",
+          "review": false
+        },
+        {
+          "name": "IBM",
+          "fee": 19000,
+          "time": "8:00 AM",
+          "review": false
+        },
+        {
+          "name": "APHMEL",
+          "fee": 18000,
+          "time": "8:10 AM",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S7",
+      "title": "S7 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "SWATHI CENTER",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "RELIANCE TRENDS",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "H B COLONY (BYPASS)",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "GOLLAPUDI ONE CENTER",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "NALLAKUNTA",
+          "fee": 24000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "WORKSHOP ROAD",
+          "fee": 24000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "GUNTUPALLY",
+          "fee": 22000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "KILLA ROAD",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S8",
+      "title": "S8 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "GURNANAK COLONY",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "ITI RAMESH HOSPITAL",
+          "fee": 27000,
+          "time": "7:17 am",
+          "review": false
+        },
+        {
+          "name": "AMMA KALYANAMANDAPAM",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "SUNNABATTILU CENTER",
+          "fee": 27000,
+          "time": "7:18 am",
+          "review": false
+        },
+        {
+          "name": "RELIANCE TRENDS MOGALARAJAPURAM",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "SIDDDHARTHA CIRCLE",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "VENUS",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "JAMMICHETTU CENTER",
+          "fee": 27000,
+          "time": "7:22 am",
+          "review": false
+        },
+        {
+          "name": "MADHU GARDENS",
+          "fee": 27000,
+          "time": "7:23 am",
+          "review": false
+        },
+        {
+          "name": "METRO VISALANDRA",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "BSNL OFFICE CHUTTIGUNTA",
+          "fee": 27000,
+          "time": "7:27 am",
+          "review": false
+        },
+        {
+          "name": "TUMMALA PALLI KALASHEKTRAM",
+          "fee": 27000,
+          "time": "7:32 am",
+          "review": false
+        },
+        {
+          "name": "RADHAM CNTER",
+          "fee": 25000,
+          "time": "7:33 am",
+          "review": false
+        },
+        {
+          "name": "KUMMARIPALEM",
+          "fee": 25000,
+          "time": "7:38 am",
+          "review": false
+        },
+        {
+          "name": "BHAVANIPURAM BANK CENTRE",
+          "fee": 25000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "GOLLAPUDI",
+          "fee": 24000,
+          "time": "7:42 am",
+          "review": false
+        },
+        {
+          "name": "GOLLAPUDI ONE CENTER",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "TUMMALAPALLEM",
+          "fee": 22000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "IBM C‑COLONY",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S9",
+      "title": "S9 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "SCREW BRIDGE",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "BALAJI NAGAR",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "RANIGARI THOTA",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "AMERICAN HOSPITAL (KL)",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "FIRE STATION",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "BANDARU LAKULU",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "KRISHNA LANKA POLICE STATION",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "AUTONAGAR GATE",
+          "fee": 27000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "BENZ CIRCLE",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S10",
+      "title": "S10 Route (VIJAYAWADA)",
+      "stops": [
+        {
+          "name": "PANJA CENTER",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "FISH MARKET",
+          "fee": 27000,
+          "time": "7:27 am",
+          "review": false
+        },
+        {
+          "name": "VAGU CENTER",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "K TADEPALLI",
+          "fee": 23000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "YSR JUNCTION",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "VELAGALERU",
+          "fee": 19000,
+          "time": "8:10 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S11",
+      "title": "S11 Route (KANCHIKACHERLA)",
+      "stops": [
+        {
+          "name": "KANCHIKACHERLA",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "DONABANDA",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "KILESAPURAM",
+          "fee": 23000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "IBM",
+          "fee": 19000,
+          "time": "8:02 am",
+          "review": false
+        },
+        {
+          "name": "SECURITY COLONY",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S12",
+      "title": "S12 Route",
+      "stops": [
+        {
+          "name": "KANCHIKACHERLA",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PARITALA",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "DONABANDA",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "KETHANAKONDA",
+          "fee": 24000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "MULAPADU",
+          "fee": 24000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "KILESAPURAM",
+          "fee": 23000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "WEST IBM",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "IBM",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S13",
+      "title": "S13 Route",
+      "stops": [
+        {
+          "name": "KANDRIKA BYPASS JUNCTION",
+          "fee": 26000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "PAYAKAPURAM",
+          "fee": 26000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "PIPULA ROAD",
+          "fee": 26000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "SAIBABA TEMPLE",
+          "fee": 26000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "ANDHRAPRABHA COLONY",
+          "fee": 26000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "CNG BUNK",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "ONE CENTER GOLLAPUDI",
+          "fee": 24000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "SHANTI NAGAR",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S14",
+      "title": "S14 Route",
+      "stops": [
+        {
+          "name": "KABELA",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "ROTARY COLONY",
+          "fee": 24000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "SITARA",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "WORKSHOP ROAD",
+          "fee": 24000,
+          "time": "7:42 am",
+          "review": false
+        },
+        {
+          "name": "BHAVANIPURAM P S",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "HB BOARD COLONY",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "NALLAKUNTA",
+          "fee": 22000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "GUNTUPALLY",
+          "fee": 22000,
+          "time": "7:53 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "A COLONY",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "B COLONY",
+          "fee": 19000,
+          "time": "8:08 am",
+          "review": false
+        },
+        {
+          "name": "KATTUBADIPALEM",
+          "fee": 18000,
+          "time": "8:12 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "S15",
+      "title": "S15 Route",
+      "stops": [
+        {
+          "name": "KAANURU",
+          "fee": 28000,
+          "time": "7:05 am",
+          "review": false
+        },
+        {
+          "name": "PAPPULAMILL",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "CHECKPOST",
+          "fee": 28000,
+          "time": "7:18 am",
+          "review": false
+        },
+        {
+          "name": "AUTONAGAR GATE",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "NTR CIRCLE",
+          "fee": 27000,
+          "time": "7:27 am",
+          "review": false
+        },
+        {
+          "name": "DV MANOR",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PWD GROUND",
+          "fee": 27000,
+          "time": "7:32 am",
+          "review": false
+        },
+        {
+          "name": "K.MARKET",
+          "fee": 26000,
+          "time": "7:36 am",
+          "review": false
+        },
+        {
+          "name": "PANJA CENTER",
+          "fee": 26000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "VAGU CENTER",
+          "fee": 26000,
+          "time": "7:48 am",
+          "review": false
+        },
+        {
+          "name": "DAV PUBLIC SCHOOL",
+          "fee": 19000,
+          "time": "8:14 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "SB",
+      "title": "SB Route",
+      "stops": [
+        {
+          "name": "Patamata E-Seva",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "NTR Circle",
+          "fee": 27000,
+          "time": "7:28 am",
+          "review": false
+        },
+        {
+          "name": "Benz Circle",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "Screw Bridge",
+          "fee": 27000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "K Katta",
+          "fee": 27000,
+          "time": "7:38 am",
+          "review": false
+        },
+        {
+          "name": "Vetr. Hospital",
+          "fee": 27000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "Vaaradhi",
+          "fee": 27000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "American Hospital",
+          "fee": 27000,
+          "time": "7:42 am",
+          "review": false
+        },
+        {
+          "name": "Raghavayya Park",
+          "fee": 27000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "Swathi Road",
+          "fee": 24000,
+          "time": "7:47 am",
+          "review": false
+        },
+        {
+          "name": "Milurayi",
+          "fee": 24000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "Ayyappa Swami Temple",
+          "fee": 24000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "Kaazipeta",
+          "fee": 22000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "A Colony",
+          "fee": 19000,
+          "time": "8:10 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J1",
+      "title": "J1 Route (KANKIPAADU)",
+      "stops": [
+        {
+          "name": "KANKIPAADU",
+          "fee": 29000,
+          "time": "07:00 am",
+          "review": false
+        },
+        {
+          "name": "GANGURU",
+          "fee": 29000,
+          "time": "07:10 am",
+          "review": false
+        },
+        {
+          "name": "GOSALA",
+          "fee": 29000,
+          "time": "07:15 am",
+          "review": false
+        },
+        {
+          "name": "POORANKI",
+          "fee": 29000,
+          "time": "07:05 am",
+          "review": false
+        },
+        {
+          "name": "TADIGADAPA",
+          "fee": 29000,
+          "time": "07:10 am",
+          "review": false
+        },
+        {
+          "name": "KAMAYYATHOPU",
+          "fee": 27000,
+          "time": "07:10 am",
+          "review": false
+        },
+        {
+          "name": "ASHOKNAGAR / CHECK POST",
+          "fee": 28000,
+          "time": "07:15 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J2",
+      "title": "J2 Route (SINGHNAGAR/NUNNA)",
+      "stops": [
+        {
+          "name": "NUNNAA",
+          "fee": 26000,
+          "time": "07:20 am",
+          "review": false
+        },
+        {
+          "name": "NUNNAMANGO MARKET",
+          "fee": 26000,
+          "time": "07:25 am",
+          "review": false
+        },
+        {
+          "name": "KANDRIKAA",
+          "fee": 26000,
+          "time": "07:25 am",
+          "review": false
+        },
+        {
+          "name": "PRAKASH NAGAR",
+          "fee": 26000,
+          "time": "07:28 am",
+          "review": false
+        },
+        {
+          "name": "PAYAKAAPURAM",
+          "fee": 26000,
+          "time": "07:30 am",
+          "review": false
+        },
+        {
+          "name": "PIPULA ROAD",
+          "fee": 26000,
+          "time": "07:35 am",
+          "review": false
+        },
+        {
+          "name": "JAKAMPUDI",
+          "fee": 24000,
+          "time": "07:40 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J3",
+      "title": "J3 Route (MANGALAGIRI)",
+      "stops": [
+        {
+          "name": "PINAMAKA",
+          "fee": 28000,
+          "time": "07:10 am",
+          "review": false
+        },
+        {
+          "name": "UNDAVALLI ‑ 2",
+          "fee": 28000,
+          "time": "07:20 am",
+          "review": false
+        },
+        {
+          "name": "UNDAVALLI CENTRE",
+          "fee": 28000,
+          "time": "07:25 am",
+          "review": false
+        },
+        {
+          "name": "CM CAMP OFFICE",
+          "fee": 28000,
+          "time": "07:37 am",
+          "review": false
+        },
+        {
+          "name": "TADEPALLI BUNK",
+          "fee": 28000,
+          "time": "07:30 am",
+          "review": false
+        },
+        {
+          "name": "MANIPAL",
+          "fee": 28000,
+          "time": "07:32 am",
+          "review": false
+        },
+        {
+          "name": "VARADHI",
+          "fee": 27000,
+          "time": "07:35 am",
+          "review": false
+        },
+        {
+          "name": "FIRE STATION",
+          "fee": 27000,
+          "time": "07:38 am",
+          "review": false
+        },
+        {
+          "name": "K KATTA",
+          "fee": 27000,
+          "time": "07:40 am",
+          "review": false
+        },
+        {
+          "name": "BUS STAND",
+          "fee": 27000,
+          "time": "07:42 am",
+          "review": false
+        },
+        {
+          "name": "G. KONDURU",
+          "fee": 14000,
+          "time": "08:15 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J4",
+      "title": "J4 Route (MANGALAGIRI)",
+      "stops": [
+        {
+          "name": "MANGALAGIRI",
+          "fee": 28000,
+          "time": "07:00 am",
+          "review": false
+        },
+        {
+          "name": "POLAKAMPADU",
+          "fee": 28000,
+          "time": "07:05 am",
+          "review": false
+        },
+        {
+          "name": "DOLAS NAGAR",
+          "fee": 28000,
+          "time": "07:05 am",
+          "review": false
+        },
+        {
+          "name": "MANIPAL HOSPITAL",
+          "fee": 28000,
+          "time": "07:20 am",
+          "review": false
+        },
+        {
+          "name": "TADEPALLI",
+          "fee": 28000,
+          "time": "07:30 am",
+          "review": false
+        },
+        {
+          "name": "GUNTUPALLI",
+          "fee": 22000,
+          "time": "08:10 am",
+          "review": false
+        },
+        {
+          "name": "SWATHI",
+          "fee": 24000,
+          "time": "07:40 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J5",
+      "title": "J5 Route (SITHARA/GOLLAPUDI)",
+      "stops": [
+        {
+          "name": "RTC WORKSHOP RD",
+          "fee": 24000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "URMALA NAGAR",
+          "fee": 24000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "JOJI NAGAR CHRUCH",
+          "fee": 24000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "NALLAKUNTA",
+          "fee": 22000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "GUNTUPALLI",
+          "fee": 22000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "EKALAVYA NAGAR",
+          "fee": 24000,
+          "time": "7:35 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J6",
+      "title": "J6 Route (Chintalapadu)",
+      "stops": [
+        {
+          "name": "Chintalapadu",
+          "fee": 28000,
+          "time": "7:10 AM",
+          "review": false
+        },
+        {
+          "name": "Rolupadu",
+          "fee": 28000,
+          "time": "7:15 AM",
+          "review": false
+        },
+        {
+          "name": "P.T. Kothuru",
+          "fee": 28000,
+          "time": "7:42 AM",
+          "review": false
+        },
+        {
+          "name": "Mummy Daddy Centre",
+          "fee": 27000,
+          "time": "7:30 AM",
+          "review": false
+        },
+        {
+          "name": "Bosu Bomma Center",
+          "fee": 27000,
+          "time": "7:35 AM",
+          "review": false
+        },
+        {
+          "name": "Madhira Cross",
+          "fee": 27000,
+          "time": "7:35 AM",
+          "review": false
+        },
+        {
+          "name": "Bypass Road",
+          "fee": 27000,
+          "time": "7:40 AM",
+          "review": false
+        },
+        {
+          "name": "Polisettipadu",
+          "fee": 26000,
+          "time": "7:45 AM",
+          "review": false
+        },
+        {
+          "name": "Kambampadu",
+          "fee": 20000,
+          "time": "7:50 AM",
+          "review": false
+        },
+        {
+          "name": "A. Konduru",
+          "fee": 18000,
+          "time": "7:50 AM",
+          "review": false
+        },
+        {
+          "name": "Cheemalapadu",
+          "fee": 18000,
+          "time": "8:05 AM",
+          "review": false
+        },
+        {
+          "name": "Pulluru",
+          "fee": 16000,
+          "time": "8:10 AM",
+          "review": false
+        },
+        {
+          "name": "Chandragudem",
+          "fee": 14000,
+          "time": "8:20 AM",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J7",
+      "title": "J7 Route (PUTRELA)",
+      "stops": [
+        {
+          "name": "Putrela",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "Telladevara Palli",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "Chandrupatla",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "Visannapeta",
+          "fee": 26000,
+          "time": "7:37 am",
+          "review": false
+        },
+        {
+          "name": "Maddulaparva",
+          "fee": 26000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "Annerao Peta",
+          "fee": 24000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "Reddigudem",
+          "fee": 18000,
+          "time": "7:52 am",
+          "review": false
+        },
+        {
+          "name": "Kotha Reddigudem",
+          "fee": 18000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "Raghavapuram",
+          "fee": 18000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "Naguluru",
+          "fee": 18000,
+          "time": "8:18 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J8",
+      "title": "J8 Route (VISANNAPETA/NRP)",
+      "stops": [
+        {
+          "name": "NARASAPURAM",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "THATAKUNTLA",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "VISANNAPETA SPL ROAD",
+          "fee": 26000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "FOURE ROAD JUNCTION",
+          "fee": 26000,
+          "time": "7:37 am",
+          "review": false
+        },
+        {
+          "name": "MADDULAPARVA",
+          "fee": 26000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "REDDIGUDEM",
+          "fee": 18000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "RANGAPURAM",
+          "fee": 18000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "BURUGAGUDEM",
+          "fee": 18000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "TADIGUDEM",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "NAGULURU",
+          "fee": 18000,
+          "time": "8:18 am",
+          "review": false
+        },
+        {
+          "name": "KEERTHIRAYUNIGUDEM",
+          "fee": 14000,
+          "time": "8:23 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J9",
+      "title": "J9 Route (NANDIGAMA)",
+      "stops": [
+        {
+          "name": "NANDIGAMA RTC BUS STAND",
+          "fee": 28000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "RAITHUPETA",
+          "fee": 28000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "ITHAVARAM",
+          "fee": 24000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "KEESARA",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "KANCHIKACHERLA",
+          "fee": 24000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "WEST IBM",
+          "fee": 19000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "ANNASAGARAM",
+          "fee": 28000,
+          "time": "7:00 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J10",
+      "title": "J10 Route (VISANNAPET)",
+      "stops": [
+        {
+          "name": "ST. THERISSA VISANNAPETA",
+          "fee": 26000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "NUZVID RD BUNK",
+          "fee": 26000,
+          "time": "7:27 am",
+          "review": false
+        },
+        {
+          "name": "VISANNAPET BUS STAND",
+          "fee": 26000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PANCHAYATH OFFICE",
+          "fee": 26000,
+          "time": "7:32 am",
+          "review": false
+        },
+        {
+          "name": "AMBETHKAR CENTER",
+          "fee": 26000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "Y S R STATUE",
+          "fee": 26000,
+          "time": "7:37 am",
+          "review": false
+        },
+        {
+          "name": "SIDDHARTHA COLLEGE",
+          "fee": 26000,
+          "time": "7:38 am",
+          "review": false
+        },
+        {
+          "name": "SRIRAMPURAM",
+          "fee": 23000,
+          "time": "7:41 am",
+          "review": false
+        },
+        {
+          "name": "MUCHINNAPALLI",
+          "fee": 23000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "KUNAPA RAJU PARVA",
+          "fee": 23000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "REPUDI X ROAD",
+          "fee": 23000,
+          "time": "7:49 am",
+          "review": false
+        },
+        {
+          "name": "MADHAVARAM",
+          "fee": 21000,
+          "time": "7:49 am",
+          "review": false
+        },
+        {
+          "name": "KUMMARI KUNTA",
+          "fee": 21000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "KONDURU THANDA",
+          "fee": 20000,
+          "time": "8:00 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J11",
+      "title": "J11 Route (HANUMANJUNCTION)",
+      "stops": [
+        {
+          "name": "HANUMANJUNCTION",
+          "fee": 29000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "MEERJAPURAM",
+          "fee": 29000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "GOLLAPALLY",
+          "fee": 29000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "MORSAPUDI",
+          "fee": 29000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "THUKKULURU",
+          "fee": 26000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "NUZIVIDU",
+          "fee": 22000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "BATHULAVARI GUDEM",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "CHANDRALA",
+          "fee": 14000,
+          "time": "8:25 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J12",
+      "title": "J12 Route (GANNAVARAM)",
+      "stops": [
+        {
+          "name": "GANNAVARAM",
+          "fee": 29000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "MUSTAABAD",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "SURAMPALLY",
+          "fee": 24000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "NEKKALAM",
+          "fee": 21000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "SOBHANAPURAM X ROAD",
+          "fee": 21000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "GHANAPAVARAM",
+          "fee": 14000,
+          "time": "8:30 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J13",
+      "title": "J13 Route (TIRUVURU)",
+      "stops": [
+        {
+          "name": "MUMMY DADDY CENTER",
+          "fee": 27000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "KUSUMAHARA",
+          "fee": 2700,
+          "time": "7:33 am",
+          "review": true
+        },
+        {
+          "name": "BOSU BOMMA CENTER",
+          "fee": 27000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "MADHIRA CROSS",
+          "fee": 27000,
+          "time": "7:38 am",
+          "review": false
+        },
+        {
+          "name": "BYPASS ROAD",
+          "fee": 27000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "LAKSHMIPURAM",
+          "fee": 27000,
+          "time": "7:42 am",
+          "review": false
+        },
+        {
+          "name": "KAKARLA",
+          "fee": 27000,
+          "time": "7:48 am",
+          "review": false
+        },
+        {
+          "name": "GOPALAPURAM",
+          "fee": 25000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "A KONDURU",
+          "fee": 20000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "RAMACHANDRA PURAM",
+          "fee": 18000,
+          "time": "8:20 am",
+          "review": false
+        },
+        {
+          "name": "KOTHAGUDEM",
+          "fee": 16000,
+          "time": "8:25 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J14",
+      "title": "J14 Route (PENUGOLANU)",
+      "stops": [
+        {
+          "name": "PENUGOLANU",
+          "fee": 27000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "CHALLAGUNDLAVARI PALEM",
+          "fee": 27000,
+          "time": "7:18 am",
+          "review": false
+        },
+        {
+          "name": "SATYALAPADU",
+          "fee": 27000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "MEDURU",
+          "fee": 25000,
+          "time": "7:28 am",
+          "review": false
+        },
+        {
+          "name": "THOTAMULA",
+          "fee": 25000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "GAMPALAGUDEM CENTER",
+          "fee": 25000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "VINAGADAPA",
+          "fee": 24000,
+          "time": "7:53 am",
+          "review": false
+        },
+        {
+          "name": "CHEEMALAPADU",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J15",
+      "title": "J15 Route (MADHIRA)",
+      "stops": [
+        {
+          "name": "MADHIRA",
+          "fee": 27000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "DENDUKUR",
+          "fee": 26000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "YERRUPALEM",
+          "fee": 22000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "MEENAVOLU",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "PEDDAGOPAVARAM",
+          "fee": 22000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "JAMALAPURAM",
+          "fee": 21000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "VENKATAPURAM",
+          "fee": 20000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "MORUSUMALLI",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "PULLURU",
+          "fee": 16000,
+          "time": "8:25 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J16",
+      "title": "J16 Route (RAMANAKKAPETA)",
+      "stops": [
+        {
+          "name": "RAMANAKKAPETA",
+          "fee": 26000,
+          "time": "7:15 am",
+          "review": false
+        },
+        {
+          "name": "LEELANAGAR",
+          "fee": 26000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "ANNAVARAM",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "NUZVID",
+          "fee": 22000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "SEETARAMAPURAM",
+          "fee": 19000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "EEDARA",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "CHANDRALA",
+          "fee": 14000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "VELAVADAM",
+          "fee": 14000,
+          "time": "8:30 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J17",
+      "title": "J17 Route (NANDIGAMA)",
+      "stops": [
+        {
+          "name": "NANDIGAMA RTC BUS STAND",
+          "fee": 28000,
+          "time": "7:05 am",
+          "review": false
+        },
+        {
+          "name": "LP THEATER",
+          "fee": 28000,
+          "time": "7:08 am",
+          "review": false
+        },
+        {
+          "name": "RAITHUPETA",
+          "fee": 28000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "ITHAVARAM",
+          "fee": 28000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "KEESARA",
+          "fee": 25000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "KANCHIKACHERLA",
+          "fee": 24000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PARITALA",
+          "fee": 24000,
+          "time": "7:35 am",
+          "review": false
+        },
+        {
+          "name": "DONABANDA",
+          "fee": 24000,
+          "time": "7:40 am",
+          "review": false
+        },
+        {
+          "name": "KETHANAKONDA",
+          "fee": 23000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "MULAPADU",
+          "fee": 23000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "KILESAPURAM",
+          "fee": 23000,
+          "time": "7:52 am",
+          "review": false
+        },
+        {
+          "name": "IBRAHIMPATNAM",
+          "fee": 19000,
+          "time": "8:00 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J18",
+      "title": "J18 Route (TIRUVURU)",
+      "stops": [
+        {
+          "name": "TIRUVURU",
+          "fee": 27000,
+          "time": "7:05 am",
+          "review": false
+        },
+        {
+          "name": "LAKSHMI PURAM",
+          "fee": 27000,
+          "time": "7:10 am",
+          "review": false
+        },
+        {
+          "name": "KAKARLA",
+          "fee": 27000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "POLISETTIPADU",
+          "fee": 25000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "JEELLAKUNTA",
+          "fee": 25000,
+          "time": "7:50 am",
+          "review": false
+        },
+        {
+          "name": "GOPALAPURAM",
+          "fee": 25000,
+          "time": "7:55 am",
+          "review": false
+        },
+        {
+          "name": "KAMBHAMPADU",
+          "fee": 20000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "A KONDURU",
+          "fee": 20000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "DIPLA NAGAR",
+          "fee": 20000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "KRISHNARAO PALEM",
+          "fee": 20000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "CHEEMALAPADU",
+          "fee": 18000,
+          "time": "8:12 am",
+          "review": false
+        },
+        {
+          "name": "RAMACHANDRAPURAM",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "BADAVA",
+          "fee": 18000,
+          "time": "8:20 am",
+          "review": false
+        },
+        {
+          "name": "CHILUKURIVARI GUDEM",
+          "fee": 16000,
+          "time": "8:20 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J19",
+      "title": "J19 Route (NUZIVID)",
+      "stops": [
+        {
+          "name": "MUNICIPAL OFFICE",
+          "fee": 22000,
+          "time": "7:20 am",
+          "review": false
+        },
+        {
+          "name": "NUZVID",
+          "fee": 22000,
+          "time": "7:25 am",
+          "review": false
+        },
+        {
+          "name": "RTC BUS STAND",
+          "fee": 22000,
+          "time": "7:28 am",
+          "review": false
+        },
+        {
+          "name": "APSARA THEATER",
+          "fee": 22000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "SIVALAYAM",
+          "fee": 22000,
+          "time": "7:30 am",
+          "review": false
+        },
+        {
+          "name": "PEDDA GANDHI BOMMA",
+          "fee": 22000,
+          "time": "7:32 am",
+          "review": false
+        },
+        {
+          "name": "SRINIVASA CENTER",
+          "fee": 22000,
+          "time": "7:34 am",
+          "review": false
+        },
+        {
+          "name": "MYLAVARAM BUS STOP",
+          "fee": 22000,
+          "time": "7:34 am",
+          "review": false
+        },
+        {
+          "name": "NAGARAM",
+          "fee": 20000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "RANGAPURAM RING",
+          "fee": 18000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "RANGAPURAM",
+          "fee": 18000,
+          "time": "8:05 am",
+          "review": false
+        },
+        {
+          "name": "REDDYKUNTA",
+          "fee": 18000,
+          "time": "8:08 am",
+          "review": false
+        },
+        {
+          "name": "BURUGUDEM",
+          "fee": 18000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "TADIGUDEM",
+          "fee": 18000,
+          "time": "8:15 am",
+          "review": false
+        },
+        {
+          "name": "NAGULURU",
+          "fee": 18000,
+          "time": "8:18 am",
+          "review": false
+        },
+        {
+          "name": "KEETHIRAYANAGUDEM",
+          "fee": 14000,
+          "time": "8:25 am",
+          "review": false
+        }
+      ]
+    },
+    {
+      "code": "J20",
+      "title": "J20 Route (B.B.GUDEM)",
+      "stops": [
+        {
+          "name": "GANNAVARAM",
+          "fee": 27000,
+          "time": "7:05 am",
+          "review": false
+        },
+        {
+          "name": "GOLLANAPALLI",
+          "fee": 24000,
+          "time": "7:08 am",
+          "review": false
+        },
+        {
+          "name": "BB GUDEM",
+          "fee": 25000,
+          "time": "7:12 am",
+          "review": false
+        },
+        {
+          "name": "AGIRIPALLI",
+          "fee": 21000,
+          "time": "7:45 am",
+          "review": false
+        },
+        {
+          "name": "SOBHANAPURAM",
+          "fee": 20000,
+          "time": "8:00 am",
+          "review": false
+        },
+        {
+          "name": "ADAVINEKKALAM",
+          "fee": 20000,
+          "time": "8:10 am",
+          "review": false
+        },
+        {
+          "name": "GANAPAVARAM",
+          "fee": 14000,
+          "time": "8:20 am",
+          "review": false
+        }
+      ]
+    }
+  ]
+}

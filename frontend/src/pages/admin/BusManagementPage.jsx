@@ -6,11 +6,15 @@ import Modal from '../../components/common/Modal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
+import collegeTransport from '../../data/collegeTransportCatalog.json';
 
 const BusManagementPage = () => {
   const [buses, setBuses] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [busFilter, setBusFilter] = useState('');
+  const [pointFilter, setPointFilter] = useState('');
+  const [routeBus, setRouteBus] = useState(null);
   const [incharges, setIncharges] = useState([]);
   const [boardingPoints, setBoardingPoints] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -49,11 +53,17 @@ const BusManagementPage = () => {
         (bus.busNumber || '').toLowerCase().includes(term) ||
         (bus.startingPoint || '').toLowerCase().includes(term) ||
         (bus.endingPoint || '').toLowerCase().includes(term) ||
-        (bus.inchargeName || '').toLowerCase().includes(term);
+        (bus.inchargeName || '').toLowerCase().includes(term) ||
+        boardingPoints.some(point => point.busId === bus.id && (point.stationName || '').toLowerCase().includes(term));
       const matchesStatus = !statusFilter || bus.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && (!busFilter || String(bus.id) === busFilter) &&
+        (!pointFilter || boardingPoints.some(point => point.busId === bus.id && point.stationName === pointFilter));
     });
-  }, [buses, searchText, statusFilter]);
+  }, [buses, boardingPoints, searchText, statusFilter, busFilter, pointFilter]);
+
+  const routeStops = (busId) => boardingPoints.filter(point => point.busId === busId)
+    .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0) || a.id - b.id);
+  const publishedRoute = (code) => collegeTransport.routes.find(route => route.code === code);
 
   const existingStartingPoints = Array.from(
     new Map(
@@ -162,6 +172,11 @@ const BusManagementPage = () => {
     { key: 'busNumber', label: 'Bus Number', render: (row) => <span className="font-bold text-blue-900">{row.busNumber}</span> },
     { key: 'startingPoint', label: 'Starting Point', render: (row) => row.startingPoint || 'N/A' },
     { key: 'endingPoint', label: 'Ending Point', render: (row) => row.endingPoint || 'N/A' },
+    { key: 'route', label: 'Route / Boarding Points', render: row => (
+      <button className="max-w-sm whitespace-normal text-left text-blue-700 hover:underline" onClick={() => setRouteBus(row)}>
+        {routeStops(row.id).filter(point => point.status === 'ACTIVE').map(point => point.stationName).join(' → ') || 'View route'}
+      </button>
+    ) },
     { key: 'capacity', label: 'Capacity / Occupied', render: (row) => `${row.occupiedSeats || 0} / ${row.totalSeats || 0} seats` },
     { key: 'inchargeName', label: 'In-Charge', render: row => row.inchargeName || 'Unassigned' },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
@@ -188,7 +203,8 @@ const BusManagementPage = () => {
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Bus Fleet Management</h2>
-          <p className="text-gray-500 text-sm">Create and oversee institutional college buses and capacity</p>
+          <p className="text-gray-500 text-sm">Manage college buses, ordered boarding points and fares.</p>
+          <a className="text-sm text-blue-700 hover:underline" href={collegeTransport.source} target="_blank" rel="noopener noreferrer">College published routes &amp; fares</a>
         </div>
         <button onClick={() => handleOpenBusModal()} className="btn-primary flex items-center gap-2">
           <Plus size={18} /> Add New Bus
@@ -220,10 +236,32 @@ const BusManagementPage = () => {
           </select>
         </div>
         {!loading && <p className="mb-2 text-xs text-gray-500">{filteredBuses.length} bus(es) found{searchText || statusFilter ? ' matching filters' : ''}</p>}
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <select className="input-field" aria-label="Filter by bus" value={busFilter} onChange={e => setBusFilter(e.target.value)}>
+            <option value="">All buses</option>
+            {[...buses].sort((a,b) => a.busNumber.localeCompare(b.busNumber, undefined, {numeric:true})).map(bus => <option key={bus.id} value={bus.id}>{bus.busNumber} — {bus.startingPoint}</option>)}
+          </select>
+          <select className="input-field" aria-label="Filter by boarding point" value={pointFilter} onChange={e => setPointFilter(e.target.value)}>
+            <option value="">All boarding points</option>
+            {[...new Set(boardingPoints.map(point => point.stationName))].filter(Boolean).sort().map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+          <button className="btn-secondary" onClick={() => {setSearchText(''); setStatusFilter(''); setBusFilter(''); setPointFilter('');}}>Clear filters</button>
+        </div>
         <DataTable columns={columns} data={filteredBuses} loading={loading} searchable={false} />
       </div>
 
       {/* Add/Edit Bus Modal */}
+      <Modal isOpen={Boolean(routeBus)} onClose={() => setRouteBus(null)} title={`${routeBus?.busNumber || ''} — Route & Fares`}>
+        <p className="mb-4">{routeBus?.startingPoint} → {routeBus?.endingPoint}</p>
+        {publishedRoute(routeBus?.busNumber) && <p className="mb-3 text-sm text-gray-600">{publishedRoute(routeBus.busNumber).title}. Pickup times below are as published by the college; confirm operational timings with transport staff.</p>}
+        <DataTable searchable={false} data={routeBus ? routeStops(routeBus.id) : []} columns={[
+          {key:'orderIndex', label:'Stop', render: row => (row.orderIndex ?? 0) + 1},
+          {key:'stationName', label:'Boarding point'},
+          {key:'pickupTime', label:'Published pickup time', render: row => publishedRoute(routeBus?.busNumber)?.stops.find(stop => stop.name === row.stationName)?.time || 'Not published'},
+          {key:'feeAmount', label:'Annual fare (INR)', render: row => row.feeAmount == null ? 'Not configured' : `₹${Number(row.feeAmount).toLocaleString('en-IN')}`},
+          {key:'status', label:'Status', render: row => <StatusBadge status={row.status} />}
+        ]} />
+      </Modal>
       <Modal isOpen={busModalOpen} onClose={() => setBusModalOpen(false)} title={editingBus ? 'Edit Bus' : 'Add New Bus'}>
         <form onSubmit={handleSaveBus} className="space-y-4">
           <div>

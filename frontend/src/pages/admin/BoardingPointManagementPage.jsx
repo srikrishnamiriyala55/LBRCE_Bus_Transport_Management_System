@@ -5,6 +5,8 @@ import DataTable from '../../components/common/DataTable';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
+import LoadingSpinner from '../../components/common/LoadingSpinner';
+import collegeTransport from '../../data/collegeTransportCatalog.json';
 
 const emptyFilters = { busNumber: '', stationName: '', status: '' };
 
@@ -12,6 +14,7 @@ export default function BoardingPointManagementPage() {
   const [points, setPoints] = useState([]);
   const [buses, setBuses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [filters, setFilters] = useState(emptyFilters);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -24,13 +27,14 @@ export default function BoardingPointManagementPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [pointsResponse, busesResponse] = await Promise.all([
         api.get('/admin/boarding-points'), api.get('/admin/buses')
       ]);
       setPoints(pointsResponse.data || []);
-      setBuses(busesResponse.data || []);
-    } catch (error) { addToast('Failed to load boarding points', 'error'); }
+      setBuses([...(busesResponse.data || [])].sort((a, b) => a.busNumber.localeCompare(b.busNumber, undefined, { numeric: true })));
+    } catch (error) { setLoadError('Failed to load buses and boarding points. Please retry.'); addToast('Failed to load boarding points', 'error'); }
     finally { setLoading(false); }
   };
   useEffect(() => { load(); }, []);
@@ -39,11 +43,19 @@ export default function BoardingPointManagementPage() {
   }, [buses, manageBusId]);
 
   const filteredPoints = useMemo(() => points.filter(point => {
-    const busMatch = !filters.busNumber || point.busNumber?.toLowerCase().includes(filters.busNumber.toLowerCase());
+    const busMatch = !filters.busNumber || point.busNumber === filters.busNumber;
     const pointMatch = !filters.stationName || point.stationName?.toLowerCase().includes(filters.stationName.toLowerCase());
     const statusMatch = !filters.status || point.status === filters.status;
     return busMatch && pointMatch && statusMatch;
   }), [points, filters]);
+
+  const routeGroups = useMemo(() => buses.filter(bus => !filters.busNumber || bus.busNumber === filters.busNumber)
+    .map(bus => ({ bus, points: filteredPoints.filter(point => point.busId === bus.id)
+      .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0) || a.id - b.id) }))
+    .filter(group => group.points.length || (!filters.stationName && !filters.status)), [buses, filteredPoints, filters]);
+
+  const publishedRoute = code => collegeTransport.routes.find(route => route.code === code);
+  const pickupTime = point => publishedRoute(point.busNumber)?.stops.find(stop => stop.name === point.stationName)?.time || 'Not published';
 
   const availablePoints = useMemo(() => {
     const selectedBusId = Number(form.busId);
@@ -147,21 +159,23 @@ export default function BoardingPointManagementPage() {
   };
 
   const columns = [
-    { key:'busNumber', label:'Bus Number', render:row => <span className="font-bold text-blue-900">{row.busNumber}</span> },
     { key:'stationName', label:'Boarding Point' },
-    { key:'orderIndex', label:'Order', render:row => row.orderIndex ?? 0 },
+    { key:'orderIndex', label:'Stop', render:row => (row.orderIndex ?? 0) + 1 },
     { key:'feeAmount', label:'Annual Fee', render:row => `₹${Number(row.feeAmount || 0).toLocaleString('en-IN')}` },
+    { key:'pickupTime', label:'Published Pickup Time', render:pickupTime },
     { key:'status', label:'Status', render:row => <StatusBadge status={row.status}/> },
     { key:'actions', label:'Actions', render:row => <div className="flex items-center gap-2"><button onClick={() => open(row)} className="p-1.5 text-blue-700 hover:bg-blue-50 rounded" title="Edit point and fee"><Edit2 size={16}/></button><button onClick={() => toggleStatus(row)} className={row.status === 'ACTIVE' ? 'text-xs text-amber-700' : 'text-xs text-green-700'}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button><button onClick={() => remove(row)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Delete unused point"><Trash2 size={16}/></button></div> }
   ];
 
   return <div className="space-y-6">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div><h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><MapPin size={24}/> Boarding Points & Fees</h2><p className="text-sm text-gray-500">Manage bus-wise pickup points and annual transport fees</p></div>
+      <div><h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><MapPin size={24}/> Boarding Points & Fees</h2><p className="text-sm text-gray-500">Bus-wise routes, boarding points, annual fares and published pickup times</p><a className="text-sm text-blue-700 hover:underline" href={collegeTransport.source} target="_blank" rel="noopener noreferrer">View college transport page</a></div>
       <button disabled={!buses.length} onClick={() => open()} className="btn-primary flex items-center justify-center gap-2 disabled:opacity-50"><Plus size={18}/> Add Boarding Point</button>
     </div>
 
-    <div className="card space-y-4">
+    {loading ? <LoadingSpinner message="Loading all bus routes and boarding points..." /> : loadError ? <div role="alert" className="card text-red-700"><p>{loadError}</p><button className="btn-secondary mt-3" onClick={load}>Retry</button></div> : <>
+    <details className="card space-y-4">
+      <summary className="cursor-pointer font-semibold text-blue-900">Edit or rearrange a bus route</summary>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <label className="block flex-1 text-sm font-medium text-gray-700">Manage Boarding Points for Bus
           <select className="input-field mt-1" value={manageBusId} onChange={event => setManageBusId(event.target.value)}>
@@ -193,23 +207,27 @@ export default function BoardingPointManagementPage() {
         </div>)}
         {!loading && !displayedPoints.length && <p className="p-6 text-center text-sm text-gray-500">No boarding points are assigned to this bus.</p>}
       </div>
-    </div>
+    </details>
 
     <div className="card space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <label className="text-sm font-medium text-gray-700">Bus Number<input className="input-field mt-1" placeholder="e.g. BUS101" value={filters.busNumber} onChange={e => setFilters({...filters,busNumber:e.target.value})}/></label>
+        <label className="text-sm font-medium text-gray-700">Bus / Route<select className="input-field mt-1" value={filters.busNumber} onChange={e => setFilters({...filters,busNumber:e.target.value})}><option value="">All buses and routes</option>{buses.map(bus => <option key={bus.id} value={bus.busNumber}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label>
         <label className="text-sm font-medium text-gray-700">Boarding Point<input className="input-field mt-1" placeholder="Search point" value={filters.stationName} onChange={e => setFilters({...filters,stationName:e.target.value})}/></label>
         <label className="text-sm font-medium text-gray-700">Status<select className="input-field mt-1" value={filters.status} onChange={e => setFilters({...filters,status:e.target.value})}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="RETIRED">Retired</option></select></label>
         <div className="flex items-end gap-2"><div className="flex-1 rounded-lg bg-blue-50 px-3 py-2.5 text-sm text-blue-800"><Filter size={15} className="inline mr-2"/>{filteredPoints.length} of {points.length} points</div><button onClick={() => setFilters(emptyFilters)} className="btn-secondary" title="Clear filters"><X size={17}/></button></div>
       </div>
-      <DataTable
-        columns={columns}
-        data={filteredPoints}
-        loading={loading}
-        emptyMessage="No boarding points match these filters"
-        searchable={false}
-      />
+      <p className="text-sm text-gray-600">Showing {routeGroups.length} of {buses.length} buses · {filteredPoints.length} of {points.length} stops. Pickup times are from the college's published schedule; edited fares below reflect the database.</p>
+      {routeGroups.map(({bus, points: busPoints}) => <section key={bus.id} className="space-y-3 rounded-lg border border-gray-200 p-3 sm:p-4" aria-label={`${bus.busNumber} route`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-lg font-bold text-blue-900">{publishedRoute(bus.busNumber)?.title || `${bus.busNumber} Route`}</h3><p className="text-sm text-gray-600">{bus.startingPoint} → {bus.endingPoint}</p><p className="text-xs text-gray-500">In-charge: {bus.inchargeName || 'Unassigned'}</p></div>
+          <button className="btn-secondary" onClick={() => {setManageBusId(String(bus.id)); open(null, bus.id);}}>Add Boarding Point</button>
+        </div>
+        <DataTable columns={columns} data={busPoints} searchable={false} emptyMessage="No boarding points are assigned to this bus." />
+        {busPoints.some(point => publishedRoute(bus.busNumber)?.stops.find(stop => stop.name === point.stationName)?.review) && <p className="text-sm text-amber-800">Kusumahara's published ₹2,700 fare requires transport-office verification before activation.</p>}
+      </section>)}
+      {!routeGroups.length && <p className="py-6 text-center text-gray-500">No bus routes match these filters.</p>}
     </div>
+    </>}
 
     <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Boarding Point & Fee' : 'Add Boarding Point'}>
       <form onSubmit={save} className="space-y-4">
