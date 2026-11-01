@@ -47,6 +47,7 @@ import com.web.sms.dto.response.InchargeStudentResponse;
 import com.web.sms.dto.response.PaymentResponse;
 import com.web.sms.dto.response.StudentYearHistoryResponse;
 import com.web.sms.dto.request.PaymentRequest;
+import com.web.sms.dto.request.PaymentAttemptUpdateRequest;
 import com.web.sms.dto.request.RazorpayVerificationRequest;
 import com.web.sms.dto.response.RazorpayOrderResponse;
 import com.web.sms.service.StudentHistoryService;
@@ -212,6 +213,10 @@ public class InchargeController {
     public PaymentResponse verifyPayment(@Valid @RequestBody RazorpayVerificationRequest req) {
         return razorpayPaymentService.verifyStaffCheckout(getCurrentUser().getId(), getCurrentUser().getRole(), req);
     }
+    @PostMapping("/payments/attempt-status")
+    public PaymentResponse recordPaymentAttempt(@Valid @RequestBody PaymentAttemptUpdateRequest req) {
+        return razorpayPaymentService.recordStaffAttempt(getCurrentUser().getId(), getCurrentUser().getRole(), req);
+    }
 
     @GetMapping("/passes")
     public List<PassResponse> passes(@RequestParam(required = false) Long academicYearId) {
@@ -355,6 +360,9 @@ public class InchargeController {
                                           @RequestParam(required = false) String search) {
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new BadRequestException("From date must not be after To date");
+        }
+        if ((fromDate != null && fromDate.isAfter(LocalDate.now())) || (toDate != null && toDate.isAfter(LocalDate.now()))) {
+            throw new BadRequestException("Payment report dates cannot be in the future");
         }
         PaymentStatus paymentStatus = null;
         if (status != null && !status.isBlank()) {

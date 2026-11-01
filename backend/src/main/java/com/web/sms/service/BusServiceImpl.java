@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class BusServiceImpl implements BusService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private BusCapacityService capacity;
 
     private final BusRepository busRepository;
     private final BoardingPointsRepository boardingPointsRepository;
@@ -36,8 +38,8 @@ public class BusServiceImpl implements BusService {
     public List<BusResponse> getAllActiveBuses() {
         return busRepository.findByStatus(EntityStatus.ACTIVE).stream()
                 .map(bus -> {
-                    long occupied = transportAllocationRepository.countByBusIdAndStatus(bus.getId(), EntityStatus.ACTIVE);
-                    return BusResponse.fromBus(bus, (int) occupied);
+                    long occupied = capacity.occupied(bus.getId());
+                    return capacity.response(bus);
                 })
                 .collect(Collectors.toList());
     }
@@ -46,12 +48,12 @@ public class BusServiceImpl implements BusService {
     public BusResponse getBusById(Long busId) {
         Bus bus = busRepository.findById(busId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bus not found with id: " + busId));
-        long occupied = transportAllocationRepository.countByBusIdAndStatus(bus.getId(), EntityStatus.ACTIVE);
-        return BusResponse.fromBus(bus, (int) occupied);
+        long occupied = capacity.occupied(bus.getId());
+        return capacity.response(bus);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BusResponse createBus(CreateBusRequest req) {
         String busNumber=req.getBusNumber().trim().toUpperCase();
         if (busRepository.existsByBusNumber(busNumber)) {
@@ -67,11 +69,11 @@ public class BusServiceImpl implements BusService {
         bus.setCreatedAt(LocalDateTime.now());
 
         Bus saved = busRepository.save(bus);
-        return BusResponse.fromBus(saved, 0);
+        return capacity.response(saved);
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BusResponse updateBus(Long busId, CreateBusRequest req) {
         Bus bus = busRepository.findByIdForUpdate(busId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bus not found with id: " + busId));
@@ -83,7 +85,7 @@ public class BusServiceImpl implements BusService {
 
         if (req.getBusNumber() != null) bus.setBusNumber(req.getBusNumber().trim().toUpperCase());
         if (req.getTotalSeats() != null) {
-            long occupied = transportAllocationRepository.countByBusIdAndStatus(busId, EntityStatus.ACTIVE);
+            long occupied = capacity.occupied(busId);
             if (req.getTotalSeats() < occupied) {
                 throw new BadRequestException("Capacity cannot be lower than the current occupied seat count");
             }
@@ -95,8 +97,7 @@ public class BusServiceImpl implements BusService {
 
         bus.setUpdatedAt(LocalDateTime.now());
         Bus saved = busRepository.save(bus);
-        long occupied = transportAllocationRepository.countByBusIdAndStatus(saved.getId(), EntityStatus.ACTIVE);
-        return BusResponse.fromBus(saved, (int) occupied);
+        return capacity.response(saved);
     }
 
     @Override

@@ -24,6 +24,9 @@ public class PaymentResponse {
     private Long totalFee;
     private Long paidTillNow;
     private Long pendingAmount;
+    private String failureReason;
+    private String errorCode;
+    private String eventSource;
 
     public static PaymentResponse fromPayment(Payment p) {
         PaymentResponse r = new PaymentResponse();
@@ -35,6 +38,7 @@ public class PaymentResponse {
         r.setCreatedAt(p.getCreatedAt());
         r.setTransactionId(p.getTransactionId());
         r.setGatewayName(p.getGatewayName());
+        r.setFailureReason(p.getFailureReason());r.setErrorCode(p.getErrorCode());r.setEventSource(p.getEventSource());
         if(p.getStudent()!=null){
             r.setStudentName(p.getStudent().getName());r.setRollNumber(p.getStudent().getRollNumber());
             r.setEmail(p.getStudent().getEmail());r.setPhoneNumber(p.getStudent().getPhoneNumber());
@@ -74,4 +78,7 @@ public class PaymentResponse {
     public Long getTotalFee(){return totalFee;} public void setTotalFee(Long v){totalFee=v;}
     public Long getPaidTillNow(){return paidTillNow;} public void setPaidTillNow(Long v){paidTillNow=v;}
     public Long getPendingAmount(){return pendingAmount;} public void setPendingAmount(Long v){pendingAmount=v;}
+    public String getFailureReason(){return failureReason;} public void setFailureReason(String v){failureReason=v;}
+    public String getErrorCode(){return errorCode;} public void setErrorCode(String v){errorCode=v;}
+    public String getEventSource(){return eventSource;} public void setEventSource(String v){eventSource=v;}
 }

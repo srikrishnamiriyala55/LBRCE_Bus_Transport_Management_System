@@ -4,6 +4,12 @@ import com.web.sms.entity.Bus;
 import com.web.sms.enums.EntityStatus;
 
 public class BusResponse {
+    private int studentCount;
+    private int facultyCount;
+    public int getStudentCount(){return studentCount;}
+    public void setStudentCount(int value){studentCount=value;}
+    public int getFacultyCount(){return facultyCount;}
+    public void setFacultyCount(int value){facultyCount=value;}
     private Long id;
     private String busNumber;
     private String startingPoint;

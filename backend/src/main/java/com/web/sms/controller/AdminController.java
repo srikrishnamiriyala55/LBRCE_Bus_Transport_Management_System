@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.web.sms.dto.request.AdminManualPaymentRequest;
 import com.web.sms.dto.request.PaymentRequest;
+import com.web.sms.dto.request.PaymentAttemptUpdateRequest;
 import com.web.sms.dto.request.RazorpayVerificationRequest;
 import com.web.sms.dto.request.AssignInchargeRequest;
 import com.web.sms.dto.request.CreateAcademicYearRequest;
@@ -99,6 +100,9 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.BusCapacityService capacity;
+
 
     private final AdminService adminService;
     private final BusService busService;
@@ -181,7 +185,7 @@ public class AdminController {
 
     @GetMapping("/buses")
     public List<BusResponse> getBuses() {
-        return busRepo.findAll().stream().map(b->BusResponse.fromBus(b,(int)allocationRepo.countByBusIdAndStatus(b.getId(),EntityStatus.ACTIVE))).toList();
+        return busRepo.findAll().stream().map(capacity::response).toList();
     }
 
     @PostMapping("/buses")
@@ -478,6 +482,10 @@ public class AdminController {
     public PaymentResponse verifyPayment(@Valid @RequestBody RazorpayVerificationRequest req) {
         return razorpayPaymentService.verifyStaffCheckout(getCurrentUser().getId(), getCurrentUser().getRole(), req);
     }
+    @PostMapping("/payments/attempt-status")
+    public PaymentResponse recordPaymentAttempt(@Valid @RequestBody PaymentAttemptUpdateRequest req) {
+        return razorpayPaymentService.recordStaffAttempt(getCurrentUser().getId(), getCurrentUser().getRole(), req);
+    }
 
     @GetMapping({"/transfers", "/transfers/all"})
     public List<TransferResponse> getTransfers(@RequestParam(required = false) String status, @RequestParam(required = false) Long academicYearId) {
@@ -504,6 +512,9 @@ public class AdminController {
                                           @RequestParam(required = false) String search) {
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new BadRequestException("From date must not be after To date");
+        }
+        if ((fromDate != null && fromDate.isAfter(LocalDate.now())) || (toDate != null && toDate.isAfter(LocalDate.now()))) {
+            throw new BadRequestException("Payment report dates cannot be in the future");
         }
         PaymentStatus paymentStatus = null;
         if (status != null && !status.isBlank()) {

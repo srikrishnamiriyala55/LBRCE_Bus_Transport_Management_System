@@ -19,6 +19,9 @@ import java.util.List;
 
 @Service
 public class ApplicationService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.BusCapacityService capacity;
+
 
     private final BusApplicationRepository appRepo;
     private final StudentRepository studentRepo;
@@ -52,7 +55,7 @@ public class ApplicationService {
         this.academicDetailsRepo = academicDetailsRepo;
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse submitApplication(Long studentId, BusApplicationRequest req) {
         Student student = studentRepo.findByIdForUpdate(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
@@ -176,7 +179,7 @@ public class ApplicationService {
                 .map(ApplicationResponse::fromApplication);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse updateApplication(Long applicationId,UpdateApplicationRequest req,String actor){
         BusApplication app=appRepo.findByIdForUpdate(applicationId).orElseThrow(()->new ResourceNotFoundException("Application not found"));
         requireActiveAcademicYear(app);
@@ -190,7 +193,7 @@ public class ApplicationService {
         BusApplication saved=appRepo.save(app);auditService.log(actor,"ADMIN","APPLICATION_UPDATED","BUS_APPLICATION",String.valueOf(applicationId),old,bus.getBusNumber()+" / "+point.getStationName(),null);return ApplicationResponse.fromApplication(saved);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void deleteApplication(Long applicationId,String actor){
         BusApplication app=appRepo.findByIdForUpdate(applicationId).orElseThrow(()->new ResourceNotFoundException("Application not found"));
         requireActiveAcademicYear(app);
@@ -198,12 +201,12 @@ public class ApplicationService {
         ApplicationStatus previous=app.getStatus();app.setStatus(ApplicationStatus.CANCELLED);app.setReviewedAt(LocalDateTime.now());app.setReviewedBy(actor);app.setRemarks("Cancelled by administrator; record retained for audit");appRepo.save(app);auditService.log(actor,"ADMIN","APPLICATION_CANCELLED","BUS_APPLICATION",String.valueOf(applicationId),previous.name(),"CANCELLED","Historical record retained");
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse approveApplication(Long applicationId, String reviewerId) {
         return approveApplication(applicationId, reviewerId, null);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse approveApplication(Long applicationId, String reviewerId, Long authorizedBusId) {
         BusApplication app = appRepo.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
@@ -240,14 +243,14 @@ public class ApplicationService {
             return ApplicationResponse.fromApplication(reconciled);
         }
 
-        long occupied = allocationRepo.countByBusIdAndAcademicYearIdAndStatus(bus.getId(), app.getAcademicYear().getId(), EntityStatus.ACTIVE);
-        int capacity = bus.getTotalSeats() != null ? bus.getTotalSeats() : 0;
+        long occupied = capacity.occupied(bus.getId(), app.getAcademicYear().getId());
+        int seatLimit = bus.getTotalSeats() != null ? bus.getTotalSeats() : 0;
         if (bus.getStatus() != EntityStatus.ACTIVE || bus.getIncharge() == null ||
                 !"ACTIVE".equalsIgnoreCase(bus.getIncharge().getStatus()) ||
                 app.getBoardingPoint().getStatus() != EntityStatus.ACTIVE) {
             throw new BadRequestException("The selected bus or boarding point is no longer active");
         }
-        if (occupied >= capacity || (bus.getAvailableSeats() != null && bus.getAvailableSeats() <= 0)) {
+        if (occupied >= seatLimit) {
             throw new BadRequestException("Bus " + bus.getBusNumber() + " has no available seats");
         }
         app.setStatus(ApplicationStatus.APPROVED);
@@ -267,7 +270,7 @@ public class ApplicationService {
         captureHistoricalSnapshot(allocation, app);
         TransportAllocation savedAllocation = allocationRepo.save(allocation);
 
-        long occupiedSeats = allocationRepo.countByBusIdAndAcademicYearIdAndStatus(bus.getId(), app.getAcademicYear().getId(), EntityStatus.ACTIVE);
+        long occupiedSeats = capacity.occupied(bus.getId(), app.getAcademicYear().getId());
         bus.setAvailableSeats(Math.max(0, (bus.getTotalSeats() != null ? bus.getTotalSeats() : 0) - (int) occupiedSeats));
         busRepo.save(bus);
 
@@ -293,12 +296,12 @@ public class ApplicationService {
         return ApplicationResponse.fromApplication(updatedApp);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse rejectApplication(Long applicationId, String remarks, String reviewerId) {
         return rejectApplication(applicationId, remarks, reviewerId, null);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse rejectApplication(Long applicationId, String remarks, String reviewerId, Long authorizedBusId) {
         BusApplication app = appRepo.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));

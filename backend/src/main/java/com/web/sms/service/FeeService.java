@@ -87,6 +87,7 @@ public class FeeService {
         payment.setTransactionId(req.getReference() == null || req.getReference().isBlank() ? receipt : req.getReference().trim());
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setGatewayName("ADMIN_MANUAL");
+        payment.setEventSource("ADMIN_MANUAL");
         payment.setGatewayResponse("Recorded by " + adminId + (req.getRemarks() == null || req.getRemarks().isBlank() ? "" : ": " + req.getRemarks().trim()));
         payment.setPaidAt(now);
         payment.setCreatedAt(now);
@@ -117,6 +118,9 @@ public class FeeService {
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setTransactionId(transactionId != null ? transactionId : "TXN_" + UUID.randomUUID().toString().substring(0, 12));
         payment.setGatewayResponse(gatewayResponse);
+        payment.setFailureReason(null);
+        payment.setErrorCode(null);
+        payment.setEventSource("RAZORPAY_VERIFICATION");
         payment.setPaidAt(LocalDateTime.now());
         payment.setUpdatedAt(LocalDateTime.now());
         paymentRepo.save(payment);

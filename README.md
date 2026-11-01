@@ -1,6 +1,32 @@
 # LBRCE Bus Transportation Management System
 
-Web application for managing LBRCE student bus applications, allocations, fees, digital passes, transfers, notifications and transport administration.
+Web application for managing LBRCE student and faculty transportation, student bus applications, allocations, fees, digital passes, transfers, notifications and transport administration.
+
+## Faculty transport and shared capacity
+
+- Admin and in-charges have a Faculty Members page with academic-year, bus,
+  department and status filters and search across all returned faculty records.
+- In-charges can create and edit faculty allocations only for their own assigned
+  buses. Historical access follows academic-year in-charge assignments.
+- Required details: employee ID, full name, department, designation, email,
+  10-digit phone number, address, bus and a boarding point belonging to that bus.
+  Date of birth, gender and emergency contact are optional.
+- Each ACTIVE faculty allocation occupies one seat. Dashboards and bus listings
+  show the total and breakdown, for example `20 filled = 17 students + 3 faculty`.
+- Student approvals, student transfers, faculty activation and capacity changes
+  share bus-row locks and count both passenger types for the active academic year.
+- Editing an active faculty member does not consume another seat. Marking the
+  faculty allocation INACTIVE releases the seat without deleting its history.
+- Employee ID is unique per academic year. Faculty need a new allocation each
+  year; past-year records remain read-only and do not consume current capacity.
+- Faculty transport does not automatically create student fee ledgers or passes.
+- Migration `V8__faculty_transport.sql` creates the faculty allocation table at
+  deployment. Run migrations before serving the updated application.
+- `scripts/create_transport_incharges.py` provisions temporary route-specific
+  in-charges with per-account salted BCrypt hashes, Gmail OTP aliases, encrypted
+  backups and an account CSV under gitignored `tmp/`. Profiles use the transport
+  office contact and temporary department/designation values and must be verified
+  before institutional use. Supply passwords only through environment variables.
 
 ## Technology
 

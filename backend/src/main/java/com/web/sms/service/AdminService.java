@@ -29,6 +29,9 @@ import java.util.List;
 
 @Service
 public class AdminService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.BusCapacityService capacity;
+
 
     private final StudentRepository studentRepo;
     private final BusRepository busRepo;
@@ -82,7 +85,7 @@ public class AdminService {
     }
 
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public com.web.sms.dto.response.BusResponse assignIncharge(Long busId,Long inchargeId,String actor){
         Bus bus=busRepo.findByIdForUpdate(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));
         com.web.sms.entity.Incharge incharge=inchargeRepo.findByIdForUpdate(inchargeId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("In-Charge not found"));
@@ -98,17 +101,17 @@ public class AdminService {
         var history=busInchargeAssignmentRepo.findByBusIdAndInchargeIdAndAcademicYearId(busId,inchargeId,activeYear.getId()).orElseGet(com.web.sms.entity.BusInchargeAssignment::new);
         history.setBus(bus);history.setIncharge(incharge);history.setAcademicYear(activeYear);history.setStatus("ACTIVE");history.setAssignedAt(LocalDateTime.now());history.setEndedAt(null);history.setAssignedBy(actor);busInchargeAssignmentRepo.save(history);
         auditService.log(actor,"ADMIN","BUS_INCHARGE_ASSIGNED","BUS",String.valueOf(busId),old,incharge.getTeacherId(),null);
-        return com.web.sms.dto.response.BusResponse.fromBus(bus,(int)allocationRepo.countByBusIdAndStatus(busId,EntityStatus.ACTIVE));
+        return capacity.response(bus);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public com.web.sms.dto.response.BusResponse unassignIncharge(Long busId,String actor){
         Bus bus=busRepo.findByIdForUpdate(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));
-        if(bus.getIncharge()==null)return com.web.sms.dto.response.BusResponse.fromBus(bus,(int)allocationRepo.countByBusIdAndStatus(busId,EntityStatus.ACTIVE));
+        if(bus.getIncharge()==null)return capacity.response(bus);
         ensureNoPendingBusWorkflow(busId);
         String old=bus.getIncharge().getTeacherId();busInchargeAssignmentRepo.findByBusIdAndStatus(busId,"ACTIVE").forEach(existing->{existing.setStatus("ENDED");existing.setEndedAt(LocalDateTime.now());busInchargeAssignmentRepo.save(existing);});bus.setIncharge(null);bus.setUpdatedAt(LocalDateTime.now());busRepo.save(bus);
         auditService.log(actor,"ADMIN","BUS_INCHARGE_UNASSIGNED","BUS",String.valueOf(busId),old,null,null);
-        return com.web.sms.dto.response.BusResponse.fromBus(bus,(int)allocationRepo.countByBusIdAndStatus(busId,EntityStatus.ACTIVE));
+        return capacity.response(bus);
     }
 
     private void ensureNoPendingBusWorkflow(Long busId){
@@ -118,8 +121,8 @@ public class AdminService {
         if(applications>0||transfers>0)throw new BadRequestException("Resolve "+applications+" pending application(s) and "+transfers+" active transfer workflow(s) before changing the bus In-Charge");
     }
 
-    @Transactional
-    public void deactivateBus(Long busId,String actor){Bus b=busRepo.findById(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));long active=allocationRepo.countByBusIdAndStatus(busId,EntityStatus.ACTIVE);if(active>0)throw new BadRequestException("Cannot deactivate a bus with "+active+" active student assignments");b.setStatus(EntityStatus.INACTIVE);b.setUpdatedAt(LocalDateTime.now());busRepo.save(b);auditService.log(actor,"ADMIN","BUS_DEACTIVATED","BUS",String.valueOf(busId),"ACTIVE","INACTIVE",null);}
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void deactivateBus(Long busId,String actor){Bus b=busRepo.findByIdForUpdate(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));long active=capacity.occupied(busId);if(active>0)throw new BadRequestException("Cannot deactivate a bus with "+active+" active student assignments");b.setStatus(EntityStatus.INACTIVE);b.setUpdatedAt(LocalDateTime.now());busRepo.save(b);auditService.log(actor,"ADMIN","BUS_DEACTIVATED","BUS",String.valueOf(busId),"ACTIVE","INACTIVE",null);}
 
     @Transactional(readOnly = true)
     public DashboardResponse getDashboard() {
@@ -145,6 +148,8 @@ public class AdminService {
         long occupiedSeats = activeYearId != null
                 ? allocationRepo.findByAcademicYearIdAndStatus(activeYearId, EntityStatus.ACTIVE).size()
                 : allocationRepo.countByStatus(EntityStatus.ACTIVE);
+        long studentSeats = occupiedSeats;
+        occupiedSeats += capacity.facultyTotal(activeYearId);
 
         long passesGenerated = activeYearId != null
                 ? passRepo.findByAcademicYearIdAndStatus(activeYearId, PassStatus.ACTIVE).size()
@@ -195,8 +200,9 @@ public class AdminService {
         res.put("vacancy", vacancy);
         res.put("passesGenerated", passesGenerated);
         res.put("totalFeeCollection", totalFeeCollection != null ? totalFeeCollection : 0L);
-        res.put("studentsWithTransportation", occupiedSeats);
-        res.put("studentsWithoutTransportation", Math.max(0, totalStudents - occupiedSeats));
+        res.put("studentsWithTransportation", studentSeats);
+        res.put("totalFaculty", capacity.facultyTotal(activeYearId));
+        res.put("studentsWithoutTransportation", Math.max(0, totalStudents - studentSeats));
         res.put("approvedApplications", activeYearId != null
                 ? applicationRepo.findAllForAdminList().stream()
                         .filter(a -> a.getAcademicYear() != null && a.getAcademicYear().getId().equals(activeYearId)
@@ -233,7 +239,7 @@ public class AdminService {
         return res;
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse createStudent(CreateStudentRequest req, MultipartFile photo) {
         String rollNumber=req.getRollNumber().trim().toUpperCase();
         String email=req.getEmail().trim().toLowerCase();
@@ -269,7 +275,7 @@ public class AdminService {
         return StudentProfileResponse.fromStudent(saved, studentAcademicDetailsService.upsert(saved, activeYear, req.getBranch(), req.getYear(), req.getSemester()));
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse updateStudent(Long studentId, UpdateStudentRequest req, MultipartFile photo, String actor) {
         Student student=studentRepo.findByIdForUpdate(studentId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
         validateAcademicProgress(req.getBranch(),req.getYear(),req.getSemester());
@@ -286,7 +292,7 @@ public class AdminService {
         return StudentProfileResponse.fromStudent(saved);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse updateStudentForIncharge(Long studentId, Long busId, UpdateStudentRequest req, MultipartFile photo, String actor) {
         TransportAllocation allocation=allocationRepo.findByStudentIdAndBusIdAndStatus(studentId,busId,EntityStatus.ACTIVE)
                 .orElseThrow(()->new com.web.sms.exception.ForbiddenException("Student is not actively assigned to your bus"));
@@ -302,7 +308,7 @@ public class AdminService {
         return StudentProfileResponse.fromStudent(saved);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void deleteStudent(Long studentId,String actor){
         // Production records are never physically deleted: applications,
         // allocations, fees, payments and passes are statutory/audit history.
@@ -321,7 +327,7 @@ public class AdminService {
     private void validateAcademicProgress(String department,Integer year,Integer semester){if(year==null||semester==null||(semester+1)/2!=year)throw new BadRequestException("Semester must correspond to the selected study year");if("MBA".equalsIgnoreCase(department)&&year>2)throw new BadRequestException("MBA is a two-year programme; select year 1 or 2");}
     private void storePhoto(Student student,MultipartFile photo,boolean required){if(photo==null||photo.isEmpty()){if(required)throw new BadRequestException("A student photo is required");return;}if(photo.getSize()>2L*1024*1024)throw new BadRequestException("Student photo must not exceed 2 MB");try{byte[] bytes=photo.getBytes();boolean jpeg=bytes.length>=3&&(bytes[0]&0xff)==0xff&&(bytes[1]&0xff)==0xd8&&(bytes[2]&0xff)==0xff;boolean png=bytes.length>=8&&(bytes[0]&0xff)==0x89&&bytes[1]==0x50&&bytes[2]==0x4e&&bytes[3]==0x47;if(!jpeg&&!png)throw new BadRequestException("Student photo must be a valid JPEG or PNG image");student.setPhotoData(bytes);student.setPhotoContentType(jpeg?MediaType.IMAGE_JPEG_VALUE:MediaType.IMAGE_PNG_VALUE);}catch(IOException e){throw new BadRequestException("Unable to read the student photo");}}
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse updateStudentStatus(Long studentId, String requestedStatus, String actor) {
         Student student = studentRepo.findByIdForUpdate(studentId)
                 .orElseThrow(() -> new com.web.sms.exception.ResourceNotFoundException("Student not found"));
@@ -363,7 +369,8 @@ public class AdminService {
 
             allocationRepo.flush();
             affectedBuses.forEach(bus -> {
-                long occupied = allocationRepo.countByBusIdAndStatus(bus.getId(), EntityStatus.ACTIVE);
+                bus = busRepo.findByIdForUpdate(bus.getId()).orElseThrow();
+                long occupied = capacity.occupied(bus.getId());
                 bus.setAvailableSeats(Math.max(0, bus.getTotalSeats() - (int) occupied));
                 busRepo.save(bus);
             });
@@ -377,7 +384,7 @@ public class AdminService {
         return StudentProfileResponse.fromStudent(saved);
     }
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AcademicYear createAcademicYear(CreateAcademicYearRequest req) {
         if (!req.getYearName().trim().matches("\\d{4}-\\d{2}")) {
             throw new BadRequestException("Academic year must use the format YYYY-YY, for example 2027-28");
@@ -465,7 +472,7 @@ public class AdminService {
     }
 
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse setStudentAcademicDetails(Long studentId, Long academicYearId, StudentAcademicDetailsRequest request, String actor) {
         Student student = studentRepo.findByIdForUpdate(studentId).orElseThrow(() -> new com.web.sms.exception.ResourceNotFoundException("Student not found"));
         AcademicYear year = academicYearRepo.findById(academicYearId).orElseThrow(() -> new com.web.sms.exception.ResourceNotFoundException("Academic year not found"));

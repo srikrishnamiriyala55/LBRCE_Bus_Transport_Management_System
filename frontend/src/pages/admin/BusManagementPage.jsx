@@ -177,7 +177,7 @@ const BusManagementPage = () => {
         {routeStops(row.id).filter(point => point.status === 'ACTIVE').map(point => point.stationName).join(' → ') || 'View route'}
       </button>
     ) },
-    { key: 'capacity', label: 'Capacity / Occupied', render: (row) => `${row.occupiedSeats || 0} / ${row.totalSeats || 0} seats` },
+    { key: 'capacity', label: 'Occupied / Capacity', render: (row) => <div>{row.occupiedSeats || 0} / {row.totalSeats || 0} seats<p className="text-xs text-gray-500">{row.studentCount || 0} students + {row.facultyCount || 0} faculty</p></div> },
     { key: 'inchargeName', label: 'In-Charge', render: row => row.inchargeName || 'Unassigned' },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     {

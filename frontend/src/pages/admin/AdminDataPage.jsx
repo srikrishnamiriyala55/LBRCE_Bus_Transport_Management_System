@@ -9,7 +9,14 @@ import { Download, FileSpreadsheet, RefreshCw, Search } from 'lucide-react';
 import { formatINR } from '../../utils/currency';
 import { downloadPaymentsCsv, downloadPaymentsPdf } from '../../utils/paymentRecordsExport';
 
+const localToday = () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 10);
+};
+
 export default function AdminDataPage({ type }) {
+  const today = localToday();
   const [rows, setRows] = useState([]), [total, setTotal] = useState(0), [loading, setLoading] = useState(true);
   const [selectedPass, setSelectedPass] = useState(null), [photoUrl, setPhotoUrl] = useState(''), [downloading, setDownloading] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -195,7 +202,8 @@ export default function AdminDataPage({ type }) {
       { key: 'totalFee', label: 'Total Fee', render: (r) => formatINR(r.totalFee) },
       { key: 'paidTillNow', label: 'Paid Till Now', render: (r) => formatINR(r.paidTillNow) },
       { key: 'pendingAmount', label: 'Pending', render: (r) => formatINR(r.pendingAmount) },
-      { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> }
+      { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+      { key: 'failureReason', label: 'Attempt Details', render: (r) => <div className="max-w-xs text-xs"><div>{r.failureReason || (r.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{r.errorCode && <div className="text-red-600">Code: {r.errorCode}</div>}{r.eventSource && <div className="text-gray-500">Source: {r.eventSource.replaceAll('_', ' ')}</div>}</div> }
     ],
     passes: [{ key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll Number' }, { key: 'passNumber', label: 'Pass ID' }, { key: 'busNumber', label: 'Bus' }, { key: 'boardingPoint', label: 'Boarding Point' }, { key: 'validUntil', label: 'Valid Until' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'actions', label: 'Action', render: (r) => <button type="button" className="text-sm font-medium text-blue-700 hover:underline" onClick={() => viewPass(r)}>View</button> }],
     notifications: [{ key: 'title', label: 'Title' }, { key: 'recipientRollNumber', label: 'Recipient' }, { key: 'message', label: 'Message' }, { key: 'createdAt', label: 'Date', render: (r) => r.createdAt ? new Date(r.createdAt).toLocaleString() : '—' }]
@@ -251,8 +259,8 @@ export default function AdminDataPage({ type }) {
         {type === 'payments' && (
           <div className="mb-4 space-y-3">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate || undefined} onChange={(e) => setPaymentFilters((current) => ({ ...current, fromDate: e.target.value }))}/></label>
-              <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} onChange={(e) => setPaymentFilters((current) => ({ ...current, toDate: e.target.value }))}/></label>
+              <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate && paymentFilters.toDate < today ? paymentFilters.toDate : today} onChange={(e) => setPaymentFilters((current) => ({ ...current, fromDate: e.target.value }))}/></label>
+              <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} max={today} onChange={(e) => setPaymentFilters((current) => ({ ...current, toDate: e.target.value }))}/></label>
               <label className="text-xs font-medium text-gray-600">Payment status<select className="input-field mt-1" value={paymentFilters.status} onChange={(e) => setPaymentFilters((current) => ({ ...current, status: e.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
               <label className="text-xs font-medium text-gray-600">Payment mode<select className="input-field mt-1" value={paymentFilters.mode} onChange={(e) => setPaymentFilters((current) => ({ ...current, mode: e.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select></label>
             </div>

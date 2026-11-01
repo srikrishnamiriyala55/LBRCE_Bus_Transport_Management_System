@@ -33,6 +33,13 @@ public class Payment {
     
     @Column(columnDefinition="TEXT")
     private String gatewayResponse;
+
+    @Column(length=1000)
+    private String failureReason;
+    @Column(length=100)
+    private String errorCode;
+    @Column(length=50)
+    private String eventSource;
     
     private LocalDateTime paidAt;
     private LocalDateTime createdAt;
@@ -61,6 +68,12 @@ public class Payment {
     public void setGatewayName(String gatewayName) { this.gatewayName = gatewayName; }
     public String getGatewayResponse() { return gatewayResponse; }
     public void setGatewayResponse(String gatewayResponse) { this.gatewayResponse = gatewayResponse; }
+    public String getFailureReason() { return failureReason; }
+    public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
+    public String getErrorCode() { return errorCode; }
+    public void setErrorCode(String errorCode) { this.errorCode = errorCode; }
+    public String getEventSource() { return eventSource; }
+    public void setEventSource(String eventSource) { this.eventSource = eventSource; }
     public LocalDateTime getPaidAt() { return paidAt; }
     public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }

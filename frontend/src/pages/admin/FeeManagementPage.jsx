@@ -126,8 +126,8 @@ const FeeManagementPage = () => {
       const { data: order } = await api.post('/admin/payments/order', { feeId: onlineFee.id, amount });
       await openRazorpayCheckout({
         order,
-        onDismiss: () => setOnlineProcessing(false),
-        onFailure: message => { addToast(message, 'error'); setOnlineProcessing(false); },
+        onDismiss: async () => { try { await api.post('/admin/payments/attempt-status', { orderId: order.orderId, status: 'CANCELLED', description: 'Checkout closed before payment completion' }); } catch { /* webhook/reconciliation remains authoritative */ } setOnlineProcessing(false); },
+        onFailure: async (message, failure) => { try { await api.post('/admin/payments/attempt-status', { orderId: order.orderId, paymentId: failure?.metadata?.payment_id, status: 'FAILED', errorCode: failure?.code, description: message }); } catch { /* webhook will retry failed-event delivery */ } addToast(message, 'error'); setOnlineProcessing(false); },
         onSuccess: async response => {
           try {
             await api.post('/admin/payments/verify', {

@@ -3,6 +3,7 @@ package com.web.sms.service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.web.sms.dto.request.PaymentRequest;
+import com.web.sms.dto.request.PaymentAttemptUpdateRequest;
 import com.web.sms.dto.request.RazorpayVerificationRequest;
 import com.web.sms.dto.response.PaymentResponse;
 import com.web.sms.dto.response.RazorpayOrderResponse;
@@ -67,7 +68,7 @@ public class RazorpayPaymentService {
         this.razorpayClient = RestClient.builder().baseUrl(baseUrl).build();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BadRequestException.class)
     public RazorpayOrderResponse createOrder(Long studentId, PaymentRequest request) {
         requireApiCredentials();
         Fee fee = feeRepository.findByIdForUpdate(request.getFeeId())
@@ -94,9 +95,11 @@ public class RazorpayPaymentService {
                                     "academic_year", fee.getAcademicYear().getYearName())))
                     .retrieve().body(JsonNode.class);
         } catch (RestClientException exception) {
+            recordOrderCreationFailure(fee, amount, "RAZORPAY_ORDER_ERROR", exception.getMessage());
             throw new BadRequestException("Unable to create the Razorpay order. Please try again shortly");
         }
         if (order == null || !StringUtils.hasText(order.path("id").asText())) {
+            recordOrderCreationFailure(fee, amount, "INVALID_ORDER_RESPONSE", order == null ? "Empty Razorpay response" : order.toString());
             throw new BadRequestException("Razorpay did not return a valid order");
         }
 
@@ -113,7 +116,7 @@ public class RazorpayPaymentService {
         return checkoutResponse(paymentRepository.save(payment), fee.getStudent(), fee);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BadRequestException.class)
     public RazorpayOrderResponse createStaffOrder(Long actorId, Role role, PaymentRequest request) {
         requireApiCredentials();
         if (role != Role.ADMIN && role != Role.INCHARGE) throw new ForbiddenException("Staff payment access is required");
@@ -121,6 +124,23 @@ public class RazorpayPaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Fee record not found"));
         requireStaffFeeAccess(actorId, role, fee);
         return createOrReuseOrder(fee, request.getAmount());
+    }
+
+    @Transactional
+    public PaymentResponse recordStudentAttempt(Long studentId, PaymentAttemptUpdateRequest request) {
+        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getOrderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
+        if (!payment.getStudent().getId().equals(studentId)) throw new ForbiddenException("Unauthorized payment update attempt");
+        return recordAttemptOutcome(payment, request);
+    }
+
+    @Transactional
+    public PaymentResponse recordStaffAttempt(Long actorId, Role role, PaymentAttemptUpdateRequest request) {
+        if (role != Role.ADMIN && role != Role.INCHARGE) throw new ForbiddenException("Staff payment access is required");
+        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getOrderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
+        requireStaffFeeAccess(actorId, role, payment.getFee());
+        return recordAttemptOutcome(payment, request);
     }
 
     @Transactional
@@ -202,7 +222,7 @@ public class RazorpayPaymentService {
             if ("payment.captured".equals(eventType) || "order.paid".equals(eventType)) {
                 feeService.confirmPayment(orderId, gatewayPayment.path("id").asText(), rawBody);
             } else if ("payment.failed".equals(eventType) && payment.getStatus() != PaymentStatus.SUCCESS) {
-                markFailed(payment, rawBody);
+                markFailed(payment, rawBody, gatewayPayment);
             }
         } catch (BadRequestException | ForbiddenException exception) {
             throw exception;
@@ -269,12 +289,69 @@ public class RazorpayPaymentService {
         return response;
     }
 
-    private void markFailed(Payment payment, String response) {
+    private void markFailed(Payment payment, String response, JsonNode gatewayPayment) {
         if (payment.getStatus() == PaymentStatus.SUCCESS) return;
         payment.setStatus(PaymentStatus.FAILED);
         payment.setGatewayResponse(response);
+        payment.setTransactionId(gatewayPayment.path("id").asText(null));
+        payment.setErrorCode(gatewayPayment.path("error_code").asText(null));
+        payment.setFailureReason(gatewayPayment.path("error_description").asText("Payment failed at Razorpay"));
+        payment.setEventSource("RAZORPAY_WEBHOOK");
         payment.setUpdatedAt(LocalDateTime.now());
         paymentRepository.save(payment);
+    }
+
+    private PaymentResponse recordAttemptOutcome(Payment payment, PaymentAttemptUpdateRequest request) {
+        if (payment.getStatus() == PaymentStatus.SUCCESS) return PaymentResponse.fromPayment(payment);
+        if (payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.CANCELLED) {
+            return PaymentResponse.fromPayment(payment);
+        }
+        PaymentStatus status;
+        try { status = PaymentStatus.valueOf(request.getStatus().trim().toUpperCase()); }
+        catch (IllegalArgumentException exception) { throw new BadRequestException("Invalid payment attempt status"); }
+        if (status != PaymentStatus.FAILED && status != PaymentStatus.CANCELLED) {
+            throw new BadRequestException("Only failed or cancelled payment attempts can be recorded here");
+        }
+        payment.setStatus(status);
+        if (StringUtils.hasText(request.getPaymentId())) payment.setTransactionId(request.getPaymentId().trim());
+        payment.setErrorCode(StringUtils.hasText(request.getErrorCode()) ? request.getErrorCode().trim() : null);
+        payment.setFailureReason(StringUtils.hasText(request.getDescription()) ? request.getDescription().trim() : null);
+        payment.setEventSource("RAZORPAY_CHECKOUT");
+        try {
+            payment.setGatewayResponse(objectMapper.writeValueAsString(Map.of(
+                    "source", "RAZORPAY_CHECKOUT",
+                    "status", status.name(),
+                    "errorCode", safe(request.getErrorCode()),
+                    "description", safe(request.getDescription()),
+                    "recordedAt", LocalDateTime.now().toString())));
+        } catch (Exception exception) {
+            payment.setGatewayResponse(status.name() + ": " + safe(request.getDescription()));
+        }
+        payment.setUpdatedAt(LocalDateTime.now());
+        return PaymentResponse.fromPayment(paymentRepository.save(payment));
+    }
+
+    private void recordOrderCreationFailure(Fee fee, Long amount, String code, String details) {
+        Payment payment = new Payment();
+        payment.setFee(fee);
+        payment.setStudent(fee.getStudent());
+        payment.setAmount(amount);
+        payment.setOrderId("FAILED_" + UUID.randomUUID().toString().replace("-", "").substring(0, 20).toUpperCase());
+        payment.setStatus(PaymentStatus.FAILED);
+        payment.setGatewayName("RAZORPAY");
+        payment.setErrorCode(code);
+        payment.setFailureReason(details == null || details.isBlank() ? "Unable to create Razorpay order" : details.substring(0, Math.min(details.length(), 1000)));
+        payment.setEventSource("ORDER_CREATION");
+        payment.setGatewayResponse("{\"source\":\"ORDER_CREATION\",\"code\":\"" + safe(code)
+                + "\",\"description\":\"" + safe(details) + "\"}");
+        payment.setCreatedAt(LocalDateTime.now());
+        payment.setUpdatedAt(LocalDateTime.now());
+        paymentRepository.save(payment);
+    }
+
+    private String safe(String value) {
+        if (value == null) return "";
+        return value.replace("\\", "\\\\").replace("\"", "\\\"").replaceAll("[\\r\\n]", " ");
     }
 
     private long toPaise(Long rupees) {

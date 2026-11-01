@@ -8,6 +8,7 @@ const InchargeLayout = () => {
     { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/applications', label: 'Applications', icon: ClipboardList },
     { path: '/students', label: 'Students', icon: Users },
+    { path: '/faculty', label: 'Faculty Members', icon: Users },
     { path: '/transfers', label: 'Transfers', icon: ArrowLeftRight },
     { path: '/fees', label: 'Fees', icon: CreditCard },
     { path: '/payments', label: 'Payments', icon: CreditCard },

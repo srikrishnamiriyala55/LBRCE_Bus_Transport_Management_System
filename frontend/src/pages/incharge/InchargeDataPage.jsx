@@ -10,6 +10,12 @@ import { formatINR } from '../../utils/currency';
 import { apiMessage, openRazorpayCheckout } from '../../utils/razorpay';
 import { downloadPaymentsCsv, downloadPaymentsPdf } from '../../utils/paymentRecordsExport';
 
+const localToday = () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 10);
+};
+
 const feeFilters = { search: '', academicYear: '', payment: '', passEligible: '' };
 const paymentState = fee => {
   const paid = Number(fee.paidAmount || 0), total = Number(fee.totalAmount || 0);
@@ -19,6 +25,7 @@ const paymentState = fee => {
 };
 
 export default function InchargeDataPage({ type }) {
+  const today = localToday();
   const [data, setData] = useState([]), [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState(feeFilters);
   const [passSearch, setPassSearch] = useState(''), [passAcademicYear, setPassAcademicYear] = useState('');
@@ -84,8 +91,8 @@ export default function InchargeDataPage({ type }) {
       const { data: order } = await api.post('/incharge/payments/order', { feeId: onlineFee.id, amount });
       await openRazorpayCheckout({
         order,
-        onDismiss: () => setOnlineProcessing(false),
-        onFailure: message => { addToast(message, 'error'); setOnlineProcessing(false); },
+        onDismiss: async () => { try { await api.post('/incharge/payments/attempt-status', { orderId: order.orderId, status: 'CANCELLED', description: 'Checkout closed before payment completion' }); } catch { /* webhook/reconciliation remains authoritative */ } setOnlineProcessing(false); },
+        onFailure: async (message, failure) => { try { await api.post('/incharge/payments/attempt-status', { orderId: order.orderId, paymentId: failure?.metadata?.payment_id, status: 'FAILED', errorCode: failure?.code, description: message }); } catch { /* webhook will retry failed-event delivery */ } addToast(message, 'error'); setOnlineProcessing(false); },
         onSuccess: async response => {
           try {
             await api.post('/incharge/payments/verify', { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature });
@@ -143,7 +150,8 @@ export default function InchargeDataPage({ type }) {
       { key: 'totalFee', label: 'Total Fee', render: row => formatINR(row.totalFee) },
       { key: 'paidTillNow', label: 'Paid Till Now', render: row => formatINR(row.paidTillNow) },
       { key: 'pendingAmount', label: 'Pending', render: row => formatINR(row.pendingAmount) },
-      { key: 'status', label: 'Status', render: row => <StatusBadge status={row.status} /> }
+      { key: 'status', label: 'Status', render: row => <StatusBadge status={row.status} /> },
+      { key: 'failureReason', label: 'Attempt Details', render: row => <div className="max-w-xs text-xs"><div>{row.failureReason || (row.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{row.errorCode && <div className="text-red-600">Code: {row.errorCode}</div>}{row.eventSource && <div className="text-gray-500">Source: {row.eventSource.replaceAll('_', ' ')}</div>}</div> }
     ],
     passes: [
       { key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll Number' }, { key: 'academicYear', label: 'Academic Year', render: row => row.academicYear || '—' },
@@ -166,8 +174,8 @@ export default function InchargeDataPage({ type }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <input className="input-field xl:col-span-2" placeholder="Search student, roll number, transaction ID, contact or amount..." value={passSearch} onChange={event => setPassSearch(event.target.value)}/>
           <select className="input-field" value={passAcademicYear} onChange={event => setPassAcademicYear(event.target.value)}><option value="">All academic years</option>{yearOptions.map(year => <option key={year} value={year}>{year}</option>)}</select>
-          <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate || undefined} onChange={event => setPaymentFilters(current => ({ ...current, fromDate: event.target.value }))}/></label>
-          <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} onChange={event => setPaymentFilters(current => ({ ...current, toDate: event.target.value }))}/></label>
+          <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate && paymentFilters.toDate < today ? paymentFilters.toDate : today} onChange={event => setPaymentFilters(current => ({ ...current, fromDate: event.target.value }))}/></label>
+          <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} max={today} onChange={event => setPaymentFilters(current => ({ ...current, toDate: event.target.value }))}/></label>
           <select className="input-field" aria-label="Payment status" value={paymentFilters.status} onChange={event => setPaymentFilters(current => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select>
           <select className="input-field" aria-label="Payment mode" value={paymentFilters.mode} onChange={event => setPaymentFilters(current => ({ ...current, mode: event.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select>
           <button type="button" className="btn-secondary" onClick={() => { setPassSearch(''); setPassAcademicYear(''); setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' }); }}>Clear filters</button>

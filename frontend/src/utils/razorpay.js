@@ -35,9 +35,12 @@ export const openRazorpayCheckout = async ({ order, onSuccess, onFailure, onDism
       contact: order.prefillContact || ''
     },
     theme: { color: '#1d4ed8' },
-    modal: { ondismiss: onDismiss },
+    modal: { ondismiss: () => onDismiss?.() },
     handler: onSuccess
   });
-  checkout.on('payment.failed', response => onFailure(response?.error?.description || 'Payment failed. No fee balance was changed.'));
+  checkout.on('payment.failed', response => onFailure(
+    response?.error?.description || 'Payment failed. No fee balance was changed.',
+    response?.error || {}
+  ));
   checkout.open();
 };

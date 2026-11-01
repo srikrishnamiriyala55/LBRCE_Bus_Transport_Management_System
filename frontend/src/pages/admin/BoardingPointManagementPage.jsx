@@ -223,7 +223,6 @@ export default function BoardingPointManagementPage() {
           <button className="btn-secondary" onClick={() => {setManageBusId(String(bus.id)); open(null, bus.id);}}>Add Boarding Point</button>
         </div>
         <DataTable columns={columns} data={busPoints} searchable={false} emptyMessage="No boarding points are assigned to this bus." />
-        {busPoints.some(point => publishedRoute(bus.busNumber)?.stops.find(stop => stop.name === point.stationName)?.review) && <p className="text-sm text-amber-800">Kusumahara's published ₹2,700 fare requires transport-office verification before activation.</p>}
       </section>)}
       {!routeGroups.length && <p className="py-6 text-center text-gray-500">No bus routes match these filters.</p>}
     </div>

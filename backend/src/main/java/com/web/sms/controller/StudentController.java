@@ -2,6 +2,7 @@ package com.web.sms.controller;
 
 import com.web.sms.dto.request.BusApplicationRequest;
 import com.web.sms.dto.request.PaymentRequest;
+import com.web.sms.dto.request.PaymentAttemptUpdateRequest;
 import com.web.sms.dto.request.RazorpayVerificationRequest;
 import com.web.sms.dto.request.TransferRequestDto;
 import com.web.sms.dto.response.*;
@@ -138,6 +139,11 @@ public class StudentController {
     @PostMapping("/payments/verify")
     public PaymentResponse verifyPayment(@Valid @RequestBody RazorpayVerificationRequest req) {
         return razorpayPaymentService.verifyCheckout(getCurrentUser().getId(), req);
+    }
+
+    @PostMapping("/payments/attempt-status")
+    public PaymentResponse recordPaymentAttempt(@Valid @RequestBody PaymentAttemptUpdateRequest req) {
+        return razorpayPaymentService.recordStudentAttempt(getCurrentUser().getId(), req);
     }
 
     @GetMapping("/payments")

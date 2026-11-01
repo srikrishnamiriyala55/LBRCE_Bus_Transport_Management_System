@@ -9,18 +9,19 @@ const dateTime = (value) => {
 const exportRows = (rows) => rows.map((row) => [
   row.rollNumber, row.studentName, row.branch, row.year, row.semester, row.phoneNumber, row.email,
   row.academicYear, dateTime(row.paidAt || row.createdAt), row.amount, row.transactionId,
-  row.orderId, row.gatewayName, row.status, row.totalFee, row.paidTillNow, row.pendingAmount
+  row.orderId, row.gatewayName, row.status, row.errorCode, row.failureReason, row.eventSource,
+  row.totalFee, row.paidTillNow, row.pendingAmount
 ]);
 
 const headers = ['Roll Number', 'Student Name', 'Department', 'Year', 'Semester', 'Phone', 'Email',
   'Academic Year', 'Payment Date', 'Amount Paid', 'Transaction ID', 'Order / Receipt ID', 'Payment Mode',
-  'Status', 'Total Fee', 'Paid Till Now', 'Pending'];
+  'Status', 'Error Code', 'Failure / Cancellation Reason', 'Event Source', 'Total Fee', 'Paid Till Now', 'Pending'];
 
 const safeDate = () => new Date().toISOString().slice(0, 10);
 const csvCell = (value) => `"${text(value).replaceAll('"', '""')}"`;
 
 export function downloadPaymentsCsv(rows) {
-  const numericColumns = new Set([9, 14, 15, 16]);
+  const numericColumns = new Set([9, 17, 18, 19]);
   const body = exportRows(rows).map((row) => row.map((value, index) => csvCell(numericColumns.has(index) ? Number(value || 0) : value)).join(','));
   const csv = `\uFEFF${headers.map(csvCell).join(',')}\r\n${body.join('\r\n')}`;
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -84,7 +85,7 @@ export async function downloadPaymentsPdf(rows, filters = {}) {
     const cells = [row.rollNumber, row.studentName, `${text(row.branch)} / ${text(row.year)} / ${text(row.semester)}`,
       `${text(row.email)} / ${text(row.phoneNumber)}`, dateTime(row.paidAt || row.createdAt), `INR ${amount(row.amount)}`,
       row.transactionId, row.gatewayName, `INR ${amount(row.totalFee)}`, `INR ${amount(row.paidTillNow)}`,
-      `INR ${amount(row.pendingAmount)}`, row.status];
+      `INR ${amount(row.pendingAmount)}`, [row.status, row.errorCode, row.failureReason, row.eventSource].filter(Boolean).join(' | ')];
     const lines = cells.map((cell, index) => pdf.splitTextToSize(text(cell), widths[index] - 2));
     const height = Math.max(7, Math.max(...lines.map((line) => line.length)) * 3 + 2);
     if (y + height > bottom) newPage();

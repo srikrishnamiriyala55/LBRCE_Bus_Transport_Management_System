@@ -49,6 +49,7 @@ const AdminDashboardPage = () => {
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold text-gray-800">System Overview</h2>
+        <p className="text-sm text-blue-800">{stats?.occupiedSeats || 0} seats filled = {stats?.studentsWithTransportation || 0} students + {stats?.totalFaculty || 0} faculty</p>
         <p className="text-sm text-gray-500">Operational values are for {stats?.activeAcademicYear || 'the active academic year'}; registered students, buses and In-Charges are organization totals.</p>
       </div>
 

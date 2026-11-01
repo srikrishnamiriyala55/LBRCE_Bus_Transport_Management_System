@@ -40,7 +40,7 @@ const InchargeDashboardPage = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <DashboardCard
           title="Occupancy (Filled / Capacity)"
-          value={`${stats?.totalStudents || 0} / ${stats?.totalCapacity || 0}`}
+          value={`${stats?.occupancy || 0} / ${stats?.totalCapacity || 0}`}
           icon={Bus}
           color="blue"
           to="/incharge/students"
@@ -92,6 +92,7 @@ const InchargeDashboardPage = () => {
       </div>
 
       <div className="card">
+        <p className="mb-3 font-medium">{stats?.occupancy || 0} filled = {stats?.totalStudents || 0} students + {stats?.totalFaculty || 0} faculty</p>
         <h3 className="font-bold mb-3">Boarding Points (Travel Order)</h3>
         <div className="flex flex-wrap items-center gap-2">
           {[...(stats?.boardingPoints || [])]

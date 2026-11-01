@@ -70,7 +70,10 @@ const FeeViewPage = () => {
 
       await openRazorpayCheckout({
         order,
-        onDismiss: () => setProcessing(false),
+        onDismiss: async () => {
+          try { await api.post('/student/payments/attempt-status', { orderId: order.orderId, status: 'CANCELLED', description: 'Checkout closed before payment completion' }); } catch { /* webhook/reconciliation remains authoritative */ }
+          setProcessing(false);
+        },
         onSuccess: async response => {
           try {
             await api.post('/student/payments/verify', {
@@ -89,7 +92,8 @@ const FeeViewPage = () => {
             setProcessing(false);
           }
         },
-        onFailure: message => {
+        onFailure: async (message, failure) => {
+          try { await api.post('/student/payments/attempt-status', { orderId: order.orderId, paymentId: failure?.metadata?.payment_id, status: 'FAILED', errorCode: failure?.code, description: message }); } catch { /* webhook will retry failed-event delivery */ }
           addToast(message, 'error');
           setProcessing(false);
         }
@@ -114,7 +118,8 @@ const FeeViewPage = () => {
     { key: 'transactionId', label: 'Payment ID', render: row => row.transactionId || '—' },
     { key: 'gatewayName', label: 'Mode', render: row => row.gatewayName === 'RAZORPAY' ? 'Online' : (row.gatewayName || '—') },
     { key: 'amount', label: 'Amount', render: row => formatINR(row.amount) },
-    { key: 'status', label: 'Status', render: row => <StatusBadge status={row.status} /> }
+    { key: 'status', label: 'Status', render: row => <StatusBadge status={row.status} /> },
+    { key: 'failureReason', label: 'Details', render: row => <div className="max-w-xs text-xs"><div>{row.failureReason || (row.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{row.errorCode && <div className="text-red-600">Code: {row.errorCode}</div>}</div> }
   ];
 
   return (

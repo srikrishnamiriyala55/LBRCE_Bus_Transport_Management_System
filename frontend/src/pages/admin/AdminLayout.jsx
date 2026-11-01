@@ -10,6 +10,7 @@ const AdminLayout = () => {
     { path: '/boarding-points', label: 'Boarding Points & Fees', icon: MapPin },
     { path: '/incharges', label: 'Incharges', icon: UserCheck },
     { path: '/students', label: 'Students', icon: Users },
+    { path: '/faculty', label: 'Faculty Members', icon: Users },
     { path: '/applications', label: 'Applications', icon: ClipboardList },
     { path: '/fees', label: 'Fees', icon: CreditCard },
     { path: '/payments', label: 'Payments', icon: CreditCard },

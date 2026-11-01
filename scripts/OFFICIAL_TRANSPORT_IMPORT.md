@@ -4,8 +4,9 @@ Source: https://www.lbrce.ac.in/studentcorner_pages/transportation.php
 
 Catalog captured on 2026-11-01: 36 routes, 346 unique route stops. Source
 spelling and published order are retained. The duplicate RANGAPURAM entry
-within J8 is merged. J13 KUSUMAHARA's published INR 2,700 fare is flagged and
-imported INACTIVE until confirmed; it is never used as a reassignment target.
+within J8 is merged. The user confirmed on 2026-11-01 that J13 KUSUMAHARA's
+correct fare is INR 27,000. The catalog and production boarding point were
+corrected and the stop activated; the obsolete verification note was removed.
 
 `frontend/src/data/collegeTransportCatalog.json` is the shared source catalog.
 The admin bus view uses actual database stops/fares and matches published pickup

@@ -1,4 +1,5 @@
 import React from 'react';
+import FacultyManagementPage from './pages/FacultyManagementPage';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import Login from './pages/Login';
@@ -69,6 +70,7 @@ function App() {
           <Route path="dashboard" element={<InchargeDashboardPage />} />
           <Route path="applications" element={<ApplicationManagementPage />} />
           <Route path="students" element={<StudentListPage />} />
+          <Route path="faculty" element={<FacultyManagementPage role="incharge" />} />
           <Route path="transfers" element={<TransferManagementPage />} />
           <Route path="fees" element={<InchargeDataPage type="fees" />} />
           <Route path="payments" element={<InchargeDataPage type="payments" />} />
@@ -86,6 +88,7 @@ function App() {
           <Route path="boarding-points" element={<BoardingPointManagementPage />} />
           <Route path="incharges" element={<InchargeManagementPage />} />
           <Route path="students" element={<StudentManagementPage />} />
+          <Route path="faculty" element={<FacultyManagementPage role="admin" />} />
           <Route path="applications" element={<AdminApplicationsPage />} />
           <Route path="fees" element={<FeeManagementPage />} />
           <Route path="academic-years" element={<AcademicYearPage />} />
