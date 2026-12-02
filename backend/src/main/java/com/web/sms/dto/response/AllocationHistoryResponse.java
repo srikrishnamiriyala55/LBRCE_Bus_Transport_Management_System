@@ -20,4 +20,15 @@ public class AllocationHistoryResponse {
     }
     private static String value(String captured,String current){return captured==null||captured.isBlank()?current:captured;}
     public Long getId(){return id;} public String getAcademicYear(){return academicYear;} public String getBusNumber(){return busNumber;} public String getStartingPoint(){return startingPoint;} public String getEndingPoint(){return endingPoint;} public String getBoardingPoint(){return boardingPoint;} public String getStatus(){return status;} public LocalDateTime getAllocatedAt(){return allocatedAt;} public LocalDateTime getDeactivatedAt(){return deactivatedAt;} public String getInchargeName(){return inchargeName;} public String getInchargeTeacherId(){return inchargeTeacherId;}
+ public void setId(Long value){this.id=value;}
+ public void setBusNumber(String value){this.busNumber=value;}
+ public void setStartingPoint(String value){this.startingPoint=value;}
+ public void setEndingPoint(String value){this.endingPoint=value;}
+ public void setAcademicYear(String value){this.academicYear=value;}
+ public void setBoardingPoint(String value){this.boardingPoint=value;}
+ public void setStatus(String value){this.status=value;}
+ public void setAllocatedAt(LocalDateTime value){this.allocatedAt=value;}
+ public void setDeactivatedAt(LocalDateTime value){this.deactivatedAt=value;}
+ public void setInchargeName(String value){this.inchargeName=value;}
+ public void setInchargeTeacherId(String value){this.inchargeTeacherId=value;}
 }

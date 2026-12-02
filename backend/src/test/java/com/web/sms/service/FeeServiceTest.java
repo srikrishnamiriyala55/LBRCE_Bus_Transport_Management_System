@@ -83,12 +83,13 @@ class FeeServiceTest {
     }
 
     @Test
-    void rejectsPaymentForInactiveAllocation() {
+    void allowsHistoricalDuesWithoutCreatingANewPass() {
         fee.getAllocation().setStatus(EntityStatus.INACTIVE);
         when(fees.findByIdForUpdate(3L)).thenReturn(Optional.of(fee));
-        assertThrows(BadRequestException.class,
-                () -> service.recordManualPayment(3L, request(1000L), "ADMIN"));
-        verifyNoInteractions(payments, notifications);
+        FeeResponse result=service.recordManualPayment(3L,request(1000L),"ADMIN");
+        assertEquals(5000L,result.getPaidAmount());
+        verify(payments).save(any(Payment.class));
+        verify(passes,never()).save(any());
     }
 
     @Test

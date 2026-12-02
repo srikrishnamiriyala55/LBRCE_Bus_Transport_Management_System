@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class LoginAttemptService {
-    private record Attempt(int failures, Instant blockedUntil) {}
+    private record Attempt(int failures, Instant blockedUntil,Instant updatedAt) {}
 
     private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
     private final int maxFailures;
@@ -30,6 +30,7 @@ public class LoginAttemptService {
         String key = key(loginId, remoteAddress);
         Attempt attempt = attempts.get(key);
         if (attempt == null) return;
+        if(attempt.updatedAt().plus(blockDuration).isBefore(Instant.now())){attempts.remove(key,attempt);return;}
         if (attempt.blockedUntil() != null && attempt.blockedUntil().isAfter(Instant.now())) {
             throw new TooManyRequestsException("Too many failed sign-in attempts. Try again later.");
         }
@@ -38,11 +39,16 @@ public class LoginAttemptService {
 
     public void recordFailure(String loginId, String remoteAddress) {
         String key = key(loginId, remoteAddress);
+        if(attempts.size()>=20_000&&!attempts.containsKey(key)){
+            Instant now=Instant.now();attempts.entrySet().removeIf(e->e.getValue().updatedAt().plus(blockDuration).isBefore(now));
+            if(attempts.size()>=20_000)throw new TooManyRequestsException("Sign-in protection is busy. Please try again shortly.");
+        }
         attempts.compute(key, (ignored, current) -> {
+            if(current!=null&&current.updatedAt().plus(blockDuration).isBefore(Instant.now()))current=null;
             int failures = current == null ? 1 : current.failures() + 1;
             return failures >= maxFailures
-                    ? new Attempt(failures, Instant.now().plus(blockDuration))
-                    : new Attempt(failures, null);
+                    ? new Attempt(failures, Instant.now().plus(blockDuration),Instant.now())
+                    : new Attempt(failures, null,Instant.now());
         });
     }
 

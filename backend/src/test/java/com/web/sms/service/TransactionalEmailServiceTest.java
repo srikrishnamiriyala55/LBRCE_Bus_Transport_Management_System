@@ -62,7 +62,7 @@ class TransactionalEmailServiceTest {
     private TransactionalEmailService service(String key) {
         String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v3/smtp/email";
         return new TransactionalEmailService(mock(JavaMailSender.class), "BREVO_API", url, key,
-                "", "sender@example.com", "LBRCE BUS");
+                "", "sender@example.com", "LBRCE BUS", 2000, 2000);
     }
 
     private void startServer(ExchangeHandler handler) throws IOException {

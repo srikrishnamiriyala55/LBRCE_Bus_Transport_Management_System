@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Edit2, Eye } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
@@ -17,6 +17,12 @@ export default function StudentListPage() {
   const [editing, setEditing] = useState(null);
   const [viewingStudent, setViewingStudent] = useState(null);
   const { addToast } = useToast();
+  const [searchTerm, setSearchTerm] = useState('');
+  const requestVersion = useRef(0);
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchTerm(filters.search), 300);
+    return () => clearTimeout(timer);
+  }, [filters.search]);
 
   useEffect(() => {
     let active = true;
@@ -37,26 +43,31 @@ export default function StudentListPage() {
     return () => { active = false; };
   }, [addToast]);
 
-  const load = async () => {
+  const load = async (signal) => {
+    const version = ++requestVersion.current;
     setLoading(true);
     try {
       const q = new URLSearchParams({
         unpaged: 'true',
-        ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== ''))
+        ...Object.fromEntries(Object.entries({ ...filters, search: searchTerm }).filter(([, v]) => v !== ''))
       });
-      const r = await api.get(`/incharge/students?${q}`);
+      const r = await api.get(`/incharge/students?${q}`, { signal });
+      if (signal?.aborted || version !== requestVersion.current) return;
       setRows(r.data.content || []);
     } catch (e) {
+      if (signal?.aborted || e.code === 'ERR_CANCELED') return;
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && version === requestVersion.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     if (!yearsLoaded) return;
-    load();
-  }, [filters, yearsLoaded]);
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [searchTerm, filters.branch, filters.year, filters.paymentStatus, filters.passStatus, filters.academicYearId, yearsLoaded]);
 
   const save = async (form, photo) => {
     try {
@@ -99,6 +110,7 @@ export default function StudentListPage() {
           <button
             type="button"
             title="Edit student details"
+            disabled={r.transportationStatus !== 'ACTIVE' || !academicYears.find(y => y.active && y.yearName === r.academicYear)}
             className="p-1.5 text-indigo-700 hover:text-indigo-900 transition-colors"
             onClick={() => setEditing(r)}
           >

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
@@ -42,32 +42,28 @@ const TransferManagementPage = () => {
     return () => { active = false; };
   }, [addToast]);
 
-  const fetchTransfers = async () => {
+  const requestVersion = useRef(0);
+  const fetchTransfers = useCallback(async (signal) => {
+    const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const [release, acceptance, all] = await Promise.all([
-        api.get('/incharge/transfers/pending-release?unpaged=true'),
-        api.get('/incharge/transfers/pending-acceptance?unpaged=true'),
-        api.get('/incharge/transfers?unpaged=true')
-      ]);
-      const releaseIds = new Set((release.data.content || []).map(t => t.id));
-      const acceptanceIds = new Set((acceptance.data.content || []).map(t => t.id));
-      const allRows = (all.data.content || []).map(t => ({
-        ...t,
-        approvalStage: releaseIds.has(t.id) ? 'RELEASE' : acceptanceIds.has(t.id) ? 'ACCEPTANCE' : null
-      }));
-      setTransfers(allRows);
+      const { data } = await api.get('/incharge/transfers', { signal, params: { unpaged: true, academicYearId: academicYearId || undefined } });
+      if (signal?.aborted || version !== requestVersion.current) return;
+      setTransfers(data.content || []);
     } catch (err) {
+      if (signal?.aborted || version !== requestVersion.current) return;
       addToast('Failed to load transfers', 'error');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && version === requestVersion.current) setLoading(false);
     }
-  };
+  }, [academicYearId, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
-    fetchTransfers();
-  }, [yearsLoaded]);
+    const controller = new AbortController();
+    fetchTransfers(controller.signal);
+    return () => controller.abort();
+  }, [yearsLoaded, fetchTransfers]);
 
   const filteredTransfers = useMemo(() => {
     const term = searchText.trim().toLowerCase();

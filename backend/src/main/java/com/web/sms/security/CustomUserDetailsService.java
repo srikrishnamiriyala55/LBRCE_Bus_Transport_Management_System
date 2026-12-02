@@ -1,8 +1,7 @@
 package com.web.sms.security;
 
-import com.web.sms.repository.AdminRepository;
-import com.web.sms.repository.InchargeRepository;
-import com.web.sms.repository.StudentRepository;
+import com.web.sms.enums.Role;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -11,31 +10,26 @@ import org.springframework.stereotype.Service;
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-    private final StudentRepository studentRepo;
-    private final InchargeRepository inchargeRepo;
-    private final AdminRepository adminRepo;
-
-    public CustomUserDetailsService(StudentRepository studentRepo, InchargeRepository inchargeRepo, AdminRepository adminRepo) {
-        this.studentRepo = studentRepo;
-        this.inchargeRepo = inchargeRepo;
-        this.adminRepo = adminRepo;
-    }
+    private final JdbcTemplate jdbc;
+    public CustomUserDetailsService(JdbcTemplate jdbc) { this.jdbc=jdbc; }
 
     @Override
     public UserDetails loadUserByUsername(String loginId) throws UsernameNotFoundException {
-        if (loginId == null) {
-            throw new UsernameNotFoundException("Login ID cannot be null");
+        for(Role role:new Role[]{Role.STUDENT,Role.INCHARGE,Role.ADMIN}) {
+            UserPrincipal found=find(loginId,role);if(found!=null)return found;
         }
-        String id = loginId.trim();
-        return studentRepo.findByRollNumber(id)
-                .or(() -> studentRepo.findByRollNumber(id.toUpperCase()))
-                .map(UserPrincipal::fromStudent)
-                .orElseGet(() -> inchargeRepo.findByTeacherId(id)
-                .or(() -> inchargeRepo.findByTeacherId(id.toUpperCase()))
-                .map(UserPrincipal::fromIncharge)
-                .orElseGet(() -> adminRepo.findByAdminId(id)
-                .or(() -> adminRepo.findByAdminId(id.toLowerCase()))
-                .map(UserPrincipal::fromAdmin)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found with loginId: " + loginId))));
+        throw new UsernameNotFoundException("Account not found");
     }
+    public UserPrincipal loadUser(String loginId,Role role) {
+        var found=find(loginId,role);if(found==null)throw new UsernameNotFoundException("Account not found");return found;
+    }
+    private UserPrincipal find(String loginId,Role role) {
+        if(loginId==null||loginId.isBlank())return null;
+        String column=role==Role.STUDENT?"student_id":role==Role.INCHARGE?"teacher_id":"admin_id";
+        String id=loginId.trim(),normalized=role==Role.ADMIN?id.toLowerCase(java.util.Locale.ROOT):id.toUpperCase(java.util.Locale.ROOT);
+        return jdbc.query("select id,"+column+",password,name,status from "+table(role)+" where "+column+" in (?,?)",
+            (rs,n)->new UserPrincipal(rs.getLong(1),rs.getString(2),rs.getString(3),role,rs.getString(4),rs.getString(5)),id,normalized).stream().findFirst().orElse(null);
+    }
+    private String table(Role role){return switch(role){case STUDENT->"student";case INCHARGE->"incharge";case ADMIN->"admin";};}
+    public String email(UserPrincipal user){return jdbc.query("select email from "+table(user.getRole())+" where id=?",(rs,n)->rs.getString(1),user.getId()).stream().findFirst().orElse(null);}
 }

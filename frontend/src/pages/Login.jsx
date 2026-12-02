@@ -121,7 +121,8 @@ const Login = () => {
     setError('');
     setIsLoading(true);
     try {
-      await api.post('/auth/login/resend-otp', { challengeToken: loginChallenge.otpChallengeToken });
+      const response = await api.post('/auth/login/resend-otp', { challengeToken: loginChallenge.otpChallengeToken });
+      setLoginChallenge(current => ({ ...current, otpChallengeToken: response.data.challengeToken }));
       setLoginOtp('');
       setLoginOtpTimer(300);
       setSuccess('A new OTP was sent.');

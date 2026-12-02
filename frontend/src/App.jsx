@@ -1,52 +1,53 @@
-import React from 'react';
-import FacultyManagementPage from './pages/FacultyManagementPage';
+import React, { lazy, Suspense } from 'react';
+const FacultyManagementPage = lazy(() => import('./pages/FacultyManagementPage'));
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
-import Login from './pages/Login';
-import VerifyPassPage from './pages/VerifyPassPage';
+const Login = lazy(() => import('./pages/Login'));
+const VerifyPassPage = lazy(() => import('./pages/VerifyPassPage'));
 import { ToastProvider } from './components/common/Toast';
 
 // Layouts
-import StudentLayout from './pages/student/StudentLayout';
-import InchargeLayout from './pages/incharge/InchargeLayout';
-import AdminLayout from './pages/admin/AdminLayout';
+const StudentLayout = lazy(() => import('./pages/student/StudentLayout'));
+const InchargeLayout = lazy(() => import('./pages/incharge/InchargeLayout'));
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 
 // Student Pages
-import StudentDashboardPage from './pages/student/StudentDashboardPage';
-import StudentProfilePage from './pages/student/StudentProfilePage';
-import BusApplicationPage from './pages/student/BusApplicationPage';
-import ApplicationHistoryPage from './pages/student/ApplicationHistoryPage';
-import FeeViewPage from './pages/student/FeeViewPage';
-import BusPassPage from './pages/student/BusPassPage';
-import TransferPage from './pages/student/TransferPage';
-import NotificationsPage from './pages/student/NotificationsPage';
+const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage'));
+const StudentProfilePage = lazy(() => import('./pages/student/StudentProfilePage'));
+const BusApplicationPage = lazy(() => import('./pages/student/BusApplicationPage'));
+const ApplicationHistoryPage = lazy(() => import('./pages/student/ApplicationHistoryPage'));
+const FeeViewPage = lazy(() => import('./pages/student/FeeViewPage'));
+const BusPassPage = lazy(() => import('./pages/student/BusPassPage'));
+const TransferPage = lazy(() => import('./pages/student/TransferPage'));
+const NotificationsPage = lazy(() => import('./pages/student/NotificationsPage'));
 
 // Incharge Pages
-import InchargeDashboardPage from './pages/incharge/InchargeDashboardPage';
-import ApplicationManagementPage from './pages/incharge/ApplicationManagementPage';
-import StudentListPage from './pages/incharge/StudentListPage';
-import TransferManagementPage from './pages/incharge/TransferManagementPage';
-import InchargeDataPage from './pages/incharge/InchargeDataPage';
-import InchargeReportsPage from './pages/incharge/InchargeReportsPage';
-import InchargeProfilePage from './pages/incharge/InchargeProfilePage';
+const InchargeDashboardPage = lazy(() => import('./pages/incharge/InchargeDashboardPage'));
+const ApplicationManagementPage = lazy(() => import('./pages/incharge/ApplicationManagementPage'));
+const StudentListPage = lazy(() => import('./pages/incharge/StudentListPage'));
+const TransferManagementPage = lazy(() => import('./pages/incharge/TransferManagementPage'));
+const InchargeDataPage = lazy(() => import('./pages/incharge/InchargeDataPage'));
+const InchargeReportsPage = lazy(() => import('./pages/incharge/InchargeReportsPage'));
+const InchargeProfilePage = lazy(() => import('./pages/incharge/InchargeProfilePage'));
 
 // Admin Pages
-import AdminDashboardPage from './pages/admin/AdminDashboardPage';
-import BusManagementPage from './pages/admin/BusManagementPage';
-import BoardingPointManagementPage from './pages/admin/BoardingPointManagementPage';
-import InchargeManagementPage from './pages/admin/InchargeManagementPage';
-import StudentManagementPage from './pages/admin/StudentManagementPage';
-import AdminApplicationsPage from './pages/admin/AdminApplicationsPage';
-import FeeManagementPage from './pages/admin/FeeManagementPage';
-import AcademicYearPage from './pages/admin/AcademicYearPage';
-import AuditLogsPage from './pages/admin/AuditLogsPage';
-import AdminDataPage from './pages/admin/AdminDataPage';
-import AdminReportsPage from './pages/admin/AdminReportsPage';
-import AdminProfilePage from './pages/admin/AdminProfilePage';
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
+const BusManagementPage = lazy(() => import('./pages/admin/BusManagementPage'));
+const BoardingPointManagementPage = lazy(() => import('./pages/admin/BoardingPointManagementPage'));
+const InchargeManagementPage = lazy(() => import('./pages/admin/InchargeManagementPage'));
+const StudentManagementPage = lazy(() => import('./pages/admin/StudentManagementPage'));
+const AdminApplicationsPage = lazy(() => import('./pages/admin/AdminApplicationsPage'));
+const FeeManagementPage = lazy(() => import('./pages/admin/FeeManagementPage'));
+const AcademicYearPage = lazy(() => import('./pages/admin/AcademicYearPage'));
+const AuditLogsPage = lazy(() => import('./pages/admin/AuditLogsPage'));
+const AdminDataPage = lazy(() => import('./pages/admin/AdminDataPage'));
+const AdminReportsPage = lazy(() => import('./pages/admin/AdminReportsPage'));
+const AdminProfilePage = lazy(() => import('./pages/admin/AdminProfilePage'));
 
 function App() {
   return (
     <ToastProvider>
+      <Suspense fallback={<div className="p-8 text-center text-gray-500" role="status">Loading page...</div>}>
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
@@ -105,6 +106,7 @@ function App() {
         {/* Catch all */}
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
+      </Suspense>
     </ToastProvider>
   );
 }

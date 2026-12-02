@@ -56,7 +56,9 @@ public class RazorpayPaymentService {
                                   @Value("${razorpay.base-url}") String baseUrl,
                                   @Value("${razorpay.key-id}") String keyId,
                                   @Value("${razorpay.key-secret}") String keySecret,
-                                  @Value("${razorpay.webhook-secret}") String webhookSecret) {
+                                  @Value("${razorpay.webhook-secret}") String webhookSecret,
+                                  @Value("${btms.http.connect-timeout-ms:4000}") int connectMs,
+                                  @Value("${btms.http.read-timeout-ms:10000}") int readMs) {
         this.feeRepository = feeRepository;
         this.paymentRepository = paymentRepository;
         this.feeService = feeService;
@@ -65,7 +67,7 @@ public class RazorpayPaymentService {
         this.keyId = keyId;
         this.keySecret = keySecret;
         this.webhookSecret = webhookSecret;
-        this.razorpayClient = RestClient.builder().baseUrl(baseUrl).build();
+        this.razorpayClient = com.web.sms.config.OutboundHttpClients.create(baseUrl,connectMs,readMs);
     }
 
     @Transactional(noRollbackFor = BadRequestException.class)

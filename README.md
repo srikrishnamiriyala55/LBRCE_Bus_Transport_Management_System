@@ -512,13 +512,13 @@ npm run build
 ## Production checklist
 
 1. Replace Razorpay test credentials with live credentials after college approval, verify the production webhook, and add a daily settlement-reconciliation report.
-2. Implement password reset/change and optional OTP or MFA.
+2. Verify the configured OTP email provider and complete password reset/change before production rollout.
 3. Remove all default database and JWT secrets from production configuration.
 4. Use reviewed schema migrations and `JPA_DDL_AUTO=validate`.
 5. Add refresh-token rotation or server-side token revocation and stronger browser token protection.
 6. Configure HTTPS, a reverse proxy, monitoring, structured logs and health alerts.
 7. Configure automated database backups and periodically test restoration.
-8. Add service, repository, authorization, concurrency and end-to-end tests.
+8. Run the service, authorization, concurrency and browser regression tests, then validate realistic peak traffic in staging.
 9. Integrate student identity and academic data with the college ERP.
 10. Add vehicle documents, maintenance, drivers, attendance and emergency workflows as required.
 
@@ -531,6 +531,11 @@ npm run build
 - Review audit logs regularly and use least-privilege database credentials.
 
 # Production data and academic-year guarantees
+
+See [performance and scale verification](docs/performance-and-scale.md) for the
+December 2026 read-model optimizations, security changes, measured comparisons,
+8,000-student tests and deployment settings. Existing users must sign in again
+after the access-token purpose change.
 
 The production model treats applications, allocations, fees, payments, passes,
 transfers and audit events as historical records. Administrator "delete" actions

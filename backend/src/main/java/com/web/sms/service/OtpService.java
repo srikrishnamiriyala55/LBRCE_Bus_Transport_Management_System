@@ -38,6 +38,14 @@ public class OtpService {
     private final OfficialBrandingService brandingService;
     private final boolean enabled;
     private final String hashSecret;
+    private org.springframework.transaction.support.TransactionTemplate transactions;
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureTransactions(org.springframework.transaction.PlatformTransactionManager manager){
+        transactions=new org.springframework.transaction.support.TransactionTemplate(manager);
+        transactions.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+    private <T>T shortTransaction(java.util.function.Supplier<T> operation){return transactions==null?operation.get():transactions.execute(status->operation.get());}
+    private record Prepared(OtpChallenge challenge,String otp,String email,String purpose){}
 
     public OtpService(OtpChallengeRepository repository,
                       TransactionalEmailService emailService,
@@ -51,8 +59,15 @@ public class OtpService {
         this.hashSecret = hashSecret;
     }
 
-    @Transactional(noRollbackFor = ServiceUnavailableException.class)
     public void send(String email, String purpose) {
+        Prepared prepared=shortTransaction(()->prepare(email,purpose));
+        String messageId;
+        try { messageId=sendEmail(prepared.email(),prepared.otp(),prepared.purpose()); }
+        catch(ServiceUnavailableException failure){finishDelivery(prepared,"FAILED",null);throw failure;}
+        finishDelivery(prepared,"SENT",messageId);
+    }
+
+    private Prepared prepare(String email,String purpose){
         requireConfigured();
         String normalizedEmail = normalize(email);
         String normalizedPurpose = normalizePurpose(purpose);
@@ -87,15 +102,18 @@ public class OtpService {
         challenge.setDeliveryStatus("PENDING");
         challenge.setUpdatedAt(now);
         repository.saveAndFlush(challenge);
-        try {
-            challenge.setProviderMessageId(sendEmail(normalizedEmail, otp, normalizedPurpose));
-            challenge.setDeliveryStatus("SENT");
-            repository.save(challenge);
-        } catch (ServiceUnavailableException exception) {
-            challenge.setDeliveryStatus("FAILED");
-            repository.save(challenge);
-            throw exception;
-        }
+        return new Prepared(challenge,otp,normalizedEmail,normalizedPurpose);
+    }
+
+    private void finishDelivery(Prepared prepared,String status,String providerId){
+        shortTransaction(()->{
+            OtpChallenge latest=transactions==null?prepared.challenge():repository.findForUpdate(prepared.email(),prepared.purpose()).orElseThrow();
+            // A delayed provider response must never overwrite a newer challenge.
+            if(latest.getSalt().equals(prepared.challenge().getSalt())){
+                latest.setDeliveryStatus(status);latest.setProviderMessageId(providerId);repository.save(latest);
+            }
+            return null;
+        });
     }
 
     @Transactional(noRollbackFor = BadRequestException.class)
@@ -106,6 +124,7 @@ public class OtpService {
         if (otp == null || !otp.matches("^[0-9]{6}$")) throw new BadRequestException("OTP must contain 6 digits");
         OtpChallenge challenge = repository.findForUpdate(normalizedEmail, normalizedPurpose)
                 .orElseThrow(() -> new BadRequestException("No OTP request was found. Request a new OTP."));
+        if(!"SENT".equals(challenge.getDeliveryStatus()))throw new BadRequestException("OTP delivery is not complete. Request a new OTP if delivery failed.");
         LocalDateTime now = LocalDateTime.now();
         if (challenge.getConsumedAt() != null) throw new BadRequestException("This OTP has already been used. Request a new OTP.");
         if (challenge.getExpiresAt().isBefore(now)) throw new BadRequestException("OTP expired. Request a new OTP.");

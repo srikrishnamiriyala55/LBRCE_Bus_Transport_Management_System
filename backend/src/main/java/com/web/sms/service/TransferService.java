@@ -18,6 +18,7 @@ import java.util.UUID;
 
 @Service
 public class TransferService {
+ @org.springframework.beans.factory.annotation.Autowired private TransportReadService reads;
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.BusCapacityService capacity;
 
@@ -47,7 +48,9 @@ public class TransferService {
   notify(t,"Transfer Request Submitted","Your bus transfer request has been submitted. Waiting for approval from your current bus In-Charge."); audit(t,"STUDENT",t.getStudent().getRollNumber(),null,t.getStatus()); return TransferResponse.fromTransfer(t);
   
  }
- public List<TransferResponse> getStudentTransfers(Long id){return transfers.findByStudentId(id).stream().map(TransferResponse::fromTransfer).toList();}
+ public List<TransferResponse> getStudentTransfers(Long id){
+        return reads.transfers(null,null,id,null);
+    }
  public TransferResponse getStudentTransfer(Long sid,Long id){TransferRequest t=transfers.findById(id).orElseThrow(()->new ResourceNotFoundException("Transfer request not found"));if(!t.getStudent().getId().equals(sid))throw new ForbiddenException("This transfer request is not yours");return TransferResponse.fromTransfer(t);}
  public Page<TransferResponse> getTransfersByBus(Long id,Pageable p){return transfers.findByCurrentBusIdOrRequestedBusId(id,id,p).map(TransferResponse::fromTransfer);}
  public Page<TransferResponse> getPendingRelease(Long id,Pageable p){return transfers.findByCurrentBusIdAndStatus(id,TransferStatus.TRANSFER_REQUESTED,p).map(TransferResponse::fromTransfer);}

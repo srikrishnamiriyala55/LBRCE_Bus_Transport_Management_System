@@ -6,6 +6,14 @@ import java.time.LocalDateTime;
 
 public class TransferResponse {
     private Long id;
+    private Long currentBusId;
+    private Long requestedBusId;
+    private Long academicYearId;
+    private String approvalStage;
+    public Long getCurrentBusId(){return currentBusId;} public void setCurrentBusId(Long v){currentBusId=v;}
+    public Long getRequestedBusId(){return requestedBusId;} public void setRequestedBusId(Long v){requestedBusId=v;}
+    public Long getAcademicYearId(){return academicYearId;} public void setAcademicYearId(Long v){academicYearId=v;}
+    public String getApprovalStage(){return approvalStage;} public void setApprovalStage(String v){approvalStage=v;}
     private String currentBusNumber;
     private String requestedBusNumber;
     private String currentBoardingPoint;
@@ -32,6 +40,9 @@ public class TransferResponse {
     public static TransferResponse fromTransfer(TransferRequest t) {
         TransferResponse r = new TransferResponse();
         r.setId(t.getId());
+        r.setCurrentBusId(t.getCurrentBus()==null?null:t.getCurrentBus().getId());
+        r.setRequestedBusId(t.getRequestedBus()==null?null:t.getRequestedBus().getId());
+        r.setAcademicYearId(t.getAcademicYear()==null?null:t.getAcademicYear().getId());
         if(t.getCurrentBus() != null) r.setCurrentBusNumber(t.getCurrentBus().getBusNumber());
         if(t.getRequestedBus() != null) r.setRequestedBusNumber(t.getRequestedBus().getBusNumber());
         if(t.getCurrentBoardingPoint() != null) r.setCurrentBoardingPoint(t.getCurrentBoardingPoint().getStationName());

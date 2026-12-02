@@ -36,6 +36,7 @@ public class JwtTokenProvider {
     public String generateToken(UserPrincipal user) {
         return Jwts.builder()
                 .subject(user.getUsername())
+                .claim("purpose", "ACCESS")
                 .claim("role", user.getRole().name())
                 .claim("name", user.getName())
                 .claim("id", user.getId())
@@ -55,16 +56,22 @@ public class JwtTokenProvider {
 
     public boolean validateToken(String token) {
         try {
-            getClaims(token);
-            return true;
+            return "ACCESS".equals(getClaims(token).get("purpose", String.class));
         } catch (Exception ex) {
             return false;
         }
     }
 
     /** Short lived, purpose-bound token used only between OTP verification steps. */
+    public Claims getAccessClaims(String token) {
+        Claims claims=getClaims(token);
+        if(!"ACCESS".equals(claims.get("purpose",String.class)))throw new IllegalArgumentException("Access token required");
+        return claims;
+    }
+
+    /** Short lived, purpose-bound token used only between OTP verification steps. */
     public String generateVerificationToken(String subject, String purpose, Map<String, Object> claims, long lifetimeMillis) {
-        return Jwts.builder().subject(subject).claim("purpose", purpose).claims(claims)
+        return Jwts.builder().subject(subject).claims(claims).claim("purpose", purpose)
                 .issuedAt(new Date()).expiration(new Date(System.currentTimeMillis() + lifetimeMillis))
                 .signWith(getSigningKey()).compact();
     }

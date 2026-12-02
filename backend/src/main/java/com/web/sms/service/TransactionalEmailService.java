@@ -38,9 +38,11 @@ public class TransactionalEmailService {
                                      @Value("${btms.mail.brevo-api-key:}") String brevoApiKey,
                                      @Value("${spring.mail.username:}") String mailUsername,
                                      @Value("${btms.mail.from:}") String from,
-                                     @Value("${btms.mail.from-name:LBRCE BUS}") String fromName) {
+                                     @Value("${btms.mail.from-name:LBRCE BUS}") String fromName,
+                                     @Value("${btms.http.connect-timeout-ms:4000}") int connectMs,
+                                     @Value("${btms.http.read-timeout-ms:10000}") int readMs) {
         this.mailSender = mailSender;
-        this.restClient = RestClient.create(brevoApiUrl);
+        this.restClient = com.web.sms.config.OutboundHttpClients.create(brevoApiUrl,connectMs,readMs);
         this.provider = provider == null ? "SMTP" : provider.trim().toUpperCase(Locale.ROOT);
         this.brevoApiKey = brevoApiKey;
         this.mailUsername = mailUsername;

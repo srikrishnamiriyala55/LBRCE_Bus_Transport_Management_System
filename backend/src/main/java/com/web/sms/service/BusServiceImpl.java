@@ -21,6 +21,8 @@ import java.util.stream.Collectors;
 public class BusServiceImpl implements BusService {
     @org.springframework.beans.factory.annotation.Autowired
     private BusCapacityService capacity;
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransportReadService reads;
 
     private final BusRepository busRepository;
     private final BoardingPointsRepository boardingPointsRepository;
@@ -36,20 +38,12 @@ public class BusServiceImpl implements BusService {
 
     @Override
     public List<BusResponse> getAllActiveBuses() {
-        return busRepository.findByStatus(EntityStatus.ACTIVE).stream()
-                .map(bus -> {
-                    long occupied = capacity.occupied(bus.getId());
-                    return capacity.response(bus);
-                })
-                .collect(Collectors.toList());
+        return reads.buses(reads.activeYearId(),true,null);
     }
 
     @Override
     public BusResponse getBusById(Long busId) {
-        Bus bus = busRepository.findById(busId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bus not found with id: " + busId));
-        long occupied = capacity.occupied(bus.getId());
-        return capacity.response(bus);
+        return reads.buses(reads.activeYearId(),false,busId).stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Bus not found"));
     }
 
     @Override
@@ -102,9 +96,7 @@ public class BusServiceImpl implements BusService {
 
     @Override
     public List<BoardingPointResponse> getBoardingPointsByBusId(Long busId) {
-        return boardingPointsRepository.findByBusIdAndStatusOrderByOrderIndexAscStationNameAsc(busId, EntityStatus.ACTIVE).stream()
-                .map(BoardingPointResponse::fromBoardingPoint)
-                .collect(Collectors.toList());
+        return reads.boardingPoints(busId,true);
     }
 
     private String canonicalStartingPoint(String startingPoint) {

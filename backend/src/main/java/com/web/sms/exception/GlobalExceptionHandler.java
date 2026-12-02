@@ -22,6 +22,14 @@ import java.util.stream.Collectors;
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler({org.springframework.dao.TransientDataAccessException.class,
+            org.springframework.jdbc.CannotGetJdbcConnectionException.class})
+    public ResponseEntity<ApiErrorResponse> handleBusyDatabase(Exception failure,HttpServletRequest request){
+        log.warn("Temporary database failure method={} path={} type={}",request.getMethod(),request.getRequestURI(),failure.getClass().getSimpleName());
+        return ResponseEntity.status(503).header("Retry-After","2").body(new ApiErrorResponse(LocalDateTime.now(),503,
+            "The service is busy. Please try again shortly.",request.getRequestURI()));
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleResourceNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
         ApiErrorResponse error = new ApiErrorResponse(LocalDateTime.now(), HttpStatus.NOT_FOUND.value(), ex.getMessage(), request.getRequestURI());

@@ -51,6 +51,23 @@ export default function AdminApplicationsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const debounceTimer = useRef(null);
   const requestVersion = useRef(0);
+  const [summaryRevision, setSummaryRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/admin/buses', { signal: controller.signal }).then(r => setBuses(r.data || [])).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!yearsLoaded) return undefined;
+    const controller = new AbortController();
+    api.get('/admin/applications/summary', { signal: controller.signal, params: { academicYearId: academicYearId || undefined } })
+      .then(r => setSummary(r.data || {})).catch(() => {
+        if (!controller.signal.aborted) addToast('Failed to load application summary', 'error');
+      });
+    return () => controller.abort();
+  }, [academicYearId, yearsLoaded, summaryRevision, addToast]);
   const handleSearchChange = (e) => {
     const v = e.target.value;
     setSearch(v);
@@ -89,25 +106,13 @@ export default function AdminApplicationsPage() {
     const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const [applications, busResult, summaryResult] = await Promise.allSettled([
-        api.get('/admin/applications', {
+      const response = await api.get('/admin/applications', {
           signal,
           params: { search: debouncedSearch.trim() || undefined, status: status || undefined, academicYearId: academicYearId || undefined },
-        }),
-        api.get('/admin/buses', { signal }),
-        api.get('/admin/applications/summary', { signal, params: { academicYearId: academicYearId || undefined } }),
-      ]);
+        });
       if (signal?.aborted || version !== requestVersion.current) return;
-      if (applications.status === 'rejected') {
-        const error = applications.reason;
-        if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return;
-        addToast(error?.response?.data?.message || 'Failed to load applications', 'error');
-      } else {
-        const data = applications.value.data;
-        setRows(Array.isArray(data) ? data : (data?.content || []));
-      }
-      if (busResult.status === 'fulfilled') setBuses(busResult.value.data || []);
-      if (summaryResult.status === 'fulfilled') setSummary(summaryResult.value.data || {});
+      const data = response.data;
+      setRows(Array.isArray(data) ? data : (data?.content || []));
       setLoading(false);
     } catch (error) {
       if (signal?.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
@@ -138,6 +143,7 @@ export default function AdminApplicationsPage() {
       else await api.put(`/admin/applications/${current.id}/reject`, { remarks: remarks.trim() });
       addToast(action === 'APPROVE' ? 'Application approved' : 'Application rejected', 'success');
       setDialog(false);
+      setSummaryRevision(n => n + 1);
       setCurrent(null);
       load(new AbortController().signal);
     } catch (error) {
@@ -185,6 +191,7 @@ export default function AdminApplicationsPage() {
     if (!window.confirm(`Cancel the application for ${row.rollNumber} and ${row.busNumber}? The historical record will be retained.`)) return;
     try {
       await api.delete(`/admin/applications/${row.id}`);
+      setSummaryRevision(n => n + 1);
       addToast('Application cancelled; historical record retained', 'success');
       load(new AbortController().signal);
     } catch (error) {

@@ -13,6 +13,7 @@ import java.util.*;
 @Service
 @Transactional(readOnly=true)
 public class FacultyTransportService {
+ @org.springframework.beans.factory.annotation.Autowired private TransportReadService reads;
  private final FacultyTransportRepository faculty; private final BusRepository buses;
  private final BoardingPointsRepository points; private final AcademicYearRepository years;
  private final BusInchargeAssignmentRepository assignments; private final BusCapacityService capacity; private final AuditService audit;
@@ -26,8 +27,12 @@ public class FacultyTransportService {
  }
  private boolean allowed(UserPrincipal actor,Long bus,Long year){return visibleBusIds(actor,year(year)).contains(bus);}
  private void authorize(UserPrincipal actor,Long bus,Long year){if(!allowed(actor,bus,year))throw new ForbiddenException("Faculty records are restricted to your assigned bus and academic year");}
- public Map<String,Object> options(UserPrincipal actor,Long yearId){AcademicYear y=year(yearId);Set<Long> ids=visibleBusIds(actor,y);List<Bus> visible=buses.findAll().stream().filter(b->ids.contains(b.getId())).toList();
-  return Map.of("academicYearId",y.getId(),"editable",y.isActive(),"years",years.findAll(),"buses",visible.stream().map(b->Map.of("id",b.getId(),"busNumber",b.getBusNumber(),"students",capacity.students(b.getId(),y.getId()),"faculty",capacity.faculty(b.getId(),y.getId()),"capacity",b.getTotalSeats()==null?0:b.getTotalSeats())).toList(),"points",points.findAll().stream().filter(p->visible.stream().anyMatch(b->b.getId().equals(p.getBus().getId()))).map(com.web.sms.dto.response.BoardingPointResponse::fromBoardingPoint).toList());
+ public Map<String,Object> options(UserPrincipal actor,Long yearId){
+  AcademicYear y=year(yearId);Set<Long> ids=visibleBusIds(actor,y);
+  var visible=reads.buses(y.getId(),false,null).stream().filter(b->ids.contains(b.getId())).toList();
+  return Map.of("academicYearId",y.getId(),"editable",y.isActive(),"years",years.findAll(),
+   "buses",visible.stream().map(b->Map.of("id",b.getId(),"busNumber",b.getBusNumber(),"students",b.getStudentCount(),"faculty",b.getFacultyCount(),"capacity",b.getTotalSeats()==null?0:b.getTotalSeats())).toList(),
+   "points",reads.boardingPoints(null,false).stream().filter(p->ids.contains(p.getBusId())).toList());
  }
  public List<FacultyTransport> list(UserPrincipal actor,Long yearId){AcademicYear y=year(yearId);Set<Long> ids=visibleBusIds(actor,y);return faculty.findByAcademicYearIdOrderByNameAsc(y.getId()).stream().filter(f->ids.contains(f.getBusId())).toList();}
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public FacultyTransport save(UserPrincipal actor,Long id,Long yearId,FacultyTransportRequest req){

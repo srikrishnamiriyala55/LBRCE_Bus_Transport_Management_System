@@ -28,6 +28,8 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/student")
 public class StudentController {
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransportReadService reads;
 
     private final StudentService studentService;
     private final BusService busService;
@@ -123,7 +125,10 @@ public class StudentController {
 
     @GetMapping("/applications")
     public Page<ApplicationResponse> getApplications(@RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
-        return applicationService.getStudentApplications(getCurrentUser().getId(), unpaged ? Pageable.unpaged() : checked(pageable));
+        var rows=reads.applications(null,null,getCurrentUser().getId(),null,null);
+        if(unpaged)return new org.springframework.data.domain.PageImpl<>(rows);
+        Pageable p=checked(pageable);int start=(int)Math.min(p.getOffset(),rows.size());
+        return new org.springframework.data.domain.PageImpl<>(rows.subList(start,Math.min(start+p.getPageSize(),rows.size())),p,rows.size());
     }
 
     @GetMapping("/fees")
@@ -148,12 +153,7 @@ public class StudentController {
 
     @GetMapping("/payments")
     public List<PaymentResponse> getPaymentHistory(@RequestParam(required = false) Long academicYearId) {
-        return paymentRepository.findByStudentIdOrderByCreatedAtDesc(getCurrentUser().getId()).stream()
-                .filter(payment -> academicYearId == null
-                        || (payment.getFee() != null && payment.getFee().getAcademicYear() != null
-                        && payment.getFee().getAcademicYear().getId().equals(academicYearId)))
-                .map(PaymentResponse::fromPayment)
-                .toList();
+        return reads.payments(academicYearId,null,getCurrentUser().getId(),null,null,null,null,null);
     }
 
     @GetMapping("/pass")

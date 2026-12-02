@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.security.CustomUserDetailsService identities;
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider tokenProvider;
     private final StudentRepository studentRepository;
@@ -68,15 +70,25 @@ public class AuthService {
         Role role = Role.valueOf(claims.get("role", String.class));
         Long id = claims.get("id", Long.class);
         String loginId = claims.getSubject();
-        UserPrincipal principal = new UserPrincipal(id, loginId, "", role,
-                switch (role) { case ADMIN -> adminRepository.findById(id).map(Admin::getName).orElse(""); case INCHARGE -> inchargeRepository.findById(id).map(Incharge::getName).orElse(""); case STUDENT -> studentRepository.findById(id).map(Student::getName).orElse(""); }, "ACTIVE");
+        UserPrincipal principal=identities.loadUser(loginId,role);
+        if(!principal.isEnabled()||!id.equals(principal.getId())||!email.equals(identities.email(principal)))
+            throw new BadRequestException("Account changed during verification. Please sign in again.");
         return buildLogin(principal);
     }
 
-    public void resendLoginOtp(String challengeToken) {
-        try { Claims claims=tokenProvider.getVerifiedClaims(challengeToken, "LOGIN_OTP"); otpService.send(claims.get("email", String.class), OtpService.loginPurpose(claims.getSubject())); }
-        catch (BadRequestException e) { throw e; }
-        catch (Exception e) { throw new BadRequestException("Your login verification expired. Please sign in again."); }
+    public String resendLoginOtp(String challengeToken) {
+        Claims claims;
+        try {
+            claims=tokenProvider.getVerifiedClaims(challengeToken,"LOGIN_OTP");
+        }
+        catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) { throw new BadRequestException("Your login verification expired. Please sign in again."); }
+        UserPrincipal principal=identities.loadUser(claims.getSubject(),Role.valueOf(claims.get("role",String.class)));
+        String email=identities.email(principal);
+        if(!principal.isEnabled()||!principal.getId().equals(claims.get("id",Long.class))||!java.util.Objects.equals(email,claims.get("email",String.class)))
+            throw new BadRequestException("Account changed during verification. Please sign in again.");
+        // Preserve rate-limit and provider errors instead of misreporting them as token expiry.
+        otpService.send(email,OtpService.loginPurpose(principal.getUsername()));
+        return tokenProvider.generateVerificationToken(principal.getUsername(),"LOGIN_OTP",java.util.Map.of("email",email,"role",principal.getRole().name(),"id",principal.getId()),5*60*1000);
     }
 
     public void sendRegistrationOtp(String email) {
@@ -169,10 +181,6 @@ public class AuthService {
         String email = getEmail(principal);
         return new LoginResponse(tokenProvider.generateToken(principal), buildUserInfo(principal, email));
     }
-    private String getEmail(UserPrincipal principal) { return switch (principal.getRole()) {
-            case STUDENT -> studentRepository.findById(principal.getId()).map(Student::getEmail).orElse(null);
-            case INCHARGE -> inchargeRepository.findById(principal.getId()).map(Incharge::getEmail).orElse(null);
-            case ADMIN -> adminRepository.findById(principal.getId()).map(Admin::getEmail).orElse(null);
-        }; }
+    private String getEmail(UserPrincipal principal) { return identities.email(principal); }
     private LoginResponse.UserInfo buildUserInfo(UserPrincipal principal, String email) { return new LoginResponse.UserInfo(principal.getId(), principal.getLoginId(), principal.getName(), principal.getRole(), email); }
 }

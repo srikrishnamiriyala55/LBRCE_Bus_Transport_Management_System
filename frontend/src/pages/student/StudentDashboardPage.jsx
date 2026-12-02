@@ -22,8 +22,8 @@ const StudentDashboardPage = () => {
         const dashboard = res.data.data || res.data;
         setData(dashboard);
         if (dashboard.inchargePhotoAvailable) {
-          const photo = await api.get('/student/incharge/photo', { responseType: 'blob' });
-          setInchargePhotoUrl(URL.createObjectURL(photo.data));
+          api.get('/student/incharge/photo', { responseType: 'blob' })
+            .then(photo => setInchargePhotoUrl(URL.createObjectURL(photo.data))).catch(() => {});
         }
       } catch (err) {
         setError('Failed to load dashboard data');
@@ -33,6 +33,7 @@ const StudentDashboardPage = () => {
     };
     fetchDashboard();
   }, []);
+  useEffect(() => () => { if (inchargePhotoUrl) URL.revokeObjectURL(inchargePhotoUrl); }, [inchargePhotoUrl]);
 
   if (loading) return <LoadingSpinner />;
   if (error) return <div className="text-red-500">{error}</div>;

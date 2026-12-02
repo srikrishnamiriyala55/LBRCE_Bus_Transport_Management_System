@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class FeeService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransportReadService reads;
 
     private final FeeRepository feeRepo;
     private final PaymentRepository paymentRepo;
@@ -51,17 +53,15 @@ public class FeeService {
     }
 
     public List<FeeResponse> getStudentFees(Long studentId) {
-        return feeRepo.findByStudentId(studentId).stream()
-                .map(FeeResponse::fromFee)
-                .collect(Collectors.toList());
+        return reads.fees(null,null,studentId,null);
     }
 
     @Transactional
     public FeeResponse recordManualPayment(Long feeId, AdminManualPaymentRequest req, String adminId) {
         Fee fee = feeRepo.findByIdForUpdate(feeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Fee record not found"));
-        if (fee.getAllocation() == null || fee.getAllocation().getStatus() != com.web.sms.enums.EntityStatus.ACTIVE) {
-            throw new BadRequestException("Manual payments are allowed only for an active approved bus allocation");
+        if (fee.getAllocation() == null || fee.getAcademicYear() == null) {
+            throw new BadRequestException("Manual payments require an approved academic-year bus allocation");
         }
 
         long paid = fee.getPaidAmount() == null ? 0L : fee.getPaidAmount();

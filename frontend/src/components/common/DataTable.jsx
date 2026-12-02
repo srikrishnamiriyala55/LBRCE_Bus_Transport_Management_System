@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { Search, X } from 'lucide-react';
 import EmptyState from './EmptyState';
 import LoadingSpinner from './LoadingSpinner';
@@ -13,6 +14,23 @@ const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', sea
       return String(value).toLocaleLowerCase().includes(term);
     }));
   }, [data, search]);
+  const scrollRef = useRef(null);
+  const virtual = filteredData.length > 150;
+  const virtualizer = useVirtualizer({
+    count: filteredData.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 72,
+    overscan: 12,
+    enabled: virtual && !loading,
+    getItemKey: index => filteredData[index]?.allocationId ?? filteredData[index]?.id ?? filteredData[index]?.studentDbId ?? index,
+  });
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    virtualizer.measure();
+  }, [filteredData]);
+  const visible = virtual ? virtualizer.getVirtualItems() : filteredData.map((_, index) => ({ index, key: index }));
+  const top = virtual && visible.length ? visible[0].start : 0;
+  const bottom = virtual && visible.length ? Math.max(0, virtualizer.getTotalSize() - visible[visible.length - 1].end) : 0;
 
   if (loading) {
     return <LoadingSpinner message="Loading data..." />;
@@ -38,9 +56,9 @@ const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', sea
         />
         {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"><X size={17} /></button>}
       </div>}
-      {filteredData.length === 0 ? <EmptyState title="No Matching Records" message="No records match the entered search." /> : <div className="w-full overflow-x-auto overscroll-x-contain rounded-lg border border-gray-200" role="region" aria-label="Scrollable data table" tabIndex="0">
-      <table className="min-w-max w-full divide-y divide-gray-200 bg-white">
-        <thead className="bg-gray-50">
+      {filteredData.length === 0 ? <EmptyState title="No Matching Records" message="No records match the entered search." /> : <div ref={scrollRef} style={virtual ? { maxHeight: '70vh', overflowAnchor: 'none' } : undefined} className="w-full overflow-auto overscroll-x-contain rounded-lg border border-gray-200" role="region" aria-label={`Scrollable data table, ${filteredData.length} matching records`} tabIndex="0">
+      <table aria-rowcount={filteredData.length + 1} className="min-w-max w-full divide-y divide-gray-200 bg-white">
+        <thead className="sticky top-0 z-10 bg-gray-50">
           <tr>
             {columns.map((col, index) => (
               <th
@@ -53,15 +71,19 @@ const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', sea
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200">
-          {filteredData.map((row, rowIndex) => (
-            <tr key={rowIndex} className={rowIndex % 2 === 0 ? 'bg-white hover:bg-gray-100' : 'bg-gray-50 hover:bg-gray-100'}>
+          {top > 0 && <tr aria-hidden="true"><td colSpan={columns.length} style={{ height: top, padding: 0, border: 0 }} /></tr>}
+          {visible.map(item => {
+            const rowIndex = item.index;
+            const row = filteredData[rowIndex];
+            return <tr key={item.key} data-index={rowIndex} ref={virtual ? virtualizer.measureElement : undefined} aria-rowindex={rowIndex + 2} className={rowIndex % 2 === 0 ? 'bg-white hover:bg-gray-100' : 'bg-gray-50 hover:bg-gray-100'}>
               {columns.map((col, colIndex) => (
                 <td key={colIndex} className="px-3 sm:px-6 py-3 sm:py-4 whitespace-nowrap text-sm text-gray-700">
                   {col.render ? col.render(row, rowIndex) : row[col.key]}
                 </td>
               ))}
-            </tr>
-          ))}
+            </tr>;
+          })}
+          {bottom > 0 && <tr aria-hidden="true"><td colSpan={columns.length} style={{ height: bottom, padding: 0, border: 0 }} /></tr>}
         </tbody>
       </table>
       </div>}

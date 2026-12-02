@@ -101,6 +101,8 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/admin")
 public class AdminController {
     @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.TransportReadService reads;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.BusCapacityService capacity;
 
 
@@ -185,7 +187,7 @@ public class AdminController {
 
     @GetMapping("/buses")
     public List<BusResponse> getBuses() {
-        return busRepo.findAll().stream().map(capacity::response).toList();
+        return reads.buses(reads.activeYearId(),false,null);
     }
 
     @PostMapping("/buses")
@@ -249,8 +251,7 @@ public class AdminController {
 
     @GetMapping("/buses/{busId}/boarding-points")
     public List<BoardingPointResponse> getBoardingPoints(@PathVariable Long busId) {
-        if (!busRepo.existsById(busId)) throw new ResourceNotFoundException("Bus not found");
-        return boardingPointsRepo.findByBusIdOrderByOrderIndexAscStationNameAsc(busId).stream().map(BoardingPointResponse::fromBoardingPoint).toList();
+        busService.getBusById(busId); return reads.boardingPoints(busId,false);
     }
 
     @PutMapping("/buses/{busId}/boarding-points/order")
@@ -281,8 +282,7 @@ public class AdminController {
 
     @GetMapping("/boarding-points")
     public List<BoardingPointResponse> getAllBoardingPoints() {
-        return boardingPointsRepo.findAllByOrderByBusBusNumberAscOrderIndexAscStationNameAsc()
-                .stream().map(BoardingPointResponse::fromBoardingPoint).toList();
+        return reads.boardingPoints(null,false);
     }
 
     @PutMapping("/boarding-points/{id}")
@@ -349,22 +349,7 @@ public class AdminController {
     public List<StudentProfileResponse> getStudents(@RequestParam(required = false) String search,
                                                     @RequestParam(required = false) String branch,
                                                     @RequestParam(required = false) Long academicYearId) {
-        String term = search == null ? "" : search.trim().toLowerCase();
-        String branchFilter = (branch == null || branch.isBlank()) ? null : branch.trim();
-        Long yearId = academicYearId != null ? academicYearId : academicYearRepo.findByActiveTrue().map(AcademicYear::getId).orElse(null);
-        return studentRepo.findAll().stream()
-                .map(s -> yearId == null ? StudentProfileResponse.fromStudent(s) : studentAcademicDetailsRepo.findByStudentIdAndAcademicYearId(s.getId(), yearId)
-                        .map(details -> StudentProfileResponse.fromStudent(s, details)).orElse(null))
-                .filter(java.util.Objects::nonNull)
-                .filter(s -> branchFilter == null || branchFilter.equalsIgnoreCase(s.getBranch()))
-                .filter(s -> term.isEmpty() || String.join(" ",
-                        safe(s.getName()), safe(s.getRollNumber()), safe(s.getEmail()),
-                        safe(s.getPhoneNumber()), safe(s.getBranch()),
-                        s.getYear() == null ? "" : String.valueOf(s.getYear()),
-                        s.getSemester() == null ? "" : String.valueOf(s.getSemester()),
-                        safe(s.getStatus()))
-                        .toLowerCase().contains(term))
-                .toList();
+        Long selected=academicYearId!=null?academicYearId:reads.activeYearId(); return reads.students(search,branch,selected);
     }
 
     @PostMapping(value="/students",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -409,20 +394,14 @@ public class AdminController {
     public List<ApplicationResponse> getApplications(@RequestParam(required = false) String search,
                                                      @RequestParam(required = false) ApplicationStatus status,
                                                      @RequestParam(required = false) Long academicYearId) {
-        String term = search == null ? "" : search.trim();
-        return applicationRepo.searchAdminList(term,status,academicYearId).stream()
-                .map(ApplicationResponse::fromApplication)
-                .toList();
+        return reads.applications(academicYearId,null,null,status==null?null:status.name(),search);
     }
 
     private String safe(String value) { return value == null ? "" : value; }
 
     @GetMapping("/applications/summary")
     public Map<String, Long> applicationSummary(@RequestParam(required = false) Long academicYearId) {
-        Map<String, Long> summary = new LinkedHashMap<>();
-        summary.put("registered", applicationRepo.countForSummary(academicYearId,null));
-        for (ApplicationStatus status : ApplicationStatus.values()) summary.put(status.name().toLowerCase(), applicationRepo.countForSummary(academicYearId,status));
-        return summary;
+        return reads.applicationSummary(academicYearId,null);
     }
 
     @PutMapping("/applications/{id}/approve")
@@ -458,11 +437,7 @@ public class AdminController {
 
     @GetMapping({"/fees", "/fees/all"})
     public List<FeeResponse> getFees(@RequestParam(required = false) String search, @RequestParam(required = false) Long academicYearId) {
-        String trimmed = (search == null || search.isBlank()) ? null : search.trim();
-        if (trimmed == null) {
-            return feeRepo.findAll().stream().filter(f -> academicYearId == null || f.getAcademicYear().getId().equals(academicYearId)).map(FeeResponse::fromFee).toList();
-        }
-        return feeRepo.searchForAdminList(trimmed).stream().filter(f -> academicYearId == null || f.getAcademicYear().getId().equals(academicYearId)).map(FeeResponse::fromFee).toList();
+        return reads.fees(academicYearId,null,null,search);
     }
 
     @PostMapping("/fees/{id}/manual-payment")
@@ -489,16 +464,8 @@ public class AdminController {
 
     @GetMapping({"/transfers", "/transfers/all"})
     public List<TransferResponse> getTransfers(@RequestParam(required = false) String status, @RequestParam(required = false) Long academicYearId) {
-        // Simple status filter; full text search can be added to TransferRequestRepository if needed
-        if (status != null && !status.isBlank()) {
-            try {
-                com.web.sms.enums.TransferStatus ts = com.web.sms.enums.TransferStatus.valueOf(status.trim().toUpperCase());
-                return transferRepo.findByStatusList(ts).stream().filter(t -> academicYearId == null || t.getAcademicYear().getId().equals(academicYearId)).map(TransferResponse::fromTransfer).toList();
-            } catch (IllegalArgumentException e) {
-                throw new com.web.sms.exception.BadRequestException("Invalid transfer status: " + status);
-            }
-        }
-        return transferRepo.findAllWithDetailsList().stream().filter(t -> academicYearId == null || t.getAcademicYear().getId().equals(academicYearId)).map(TransferResponse::fromTransfer).toList();
+        if(status!=null&&!status.isBlank()){try{TransferStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));}catch(IllegalArgumentException e){throw new BadRequestException("Invalid transfer status");}}
+        return reads.transfers(academicYearId,null,null,status==null||status.isBlank()?null:status.trim().toUpperCase(java.util.Locale.ROOT));
     }
     @GetMapping("/transfers/summary") public Map<String, Long> transferSummary(){Map<String,Long> summary=new LinkedHashMap<>();summary.put("total",transferRepo.count());summary.put("accepted",transferRepo.countByStatus(TransferStatus.TRANSFER_COMPLETED));summary.put("rejected",transferRepo.countByStatus(TransferStatus.OLD_INCHARGE_REJECTED)+transferRepo.countByStatus(TransferStatus.NEW_INCHARGE_REJECTED));return summary;}
     @PostMapping("/transfers/{id}/approve") public TransferResponse approveTransfer(@PathVariable Long id){return transferService.approveByAdmin(id,getCurrentUser().getUsername());}
@@ -528,16 +495,17 @@ public class AdminController {
         String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
         LocalDateTime from = fromDate == null ? null : fromDate.atStartOfDay();
         LocalDateTime toExclusive = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
-        return paymentRepo.findForAdminReport(academicYearId, from, toExclusive, paymentStatus, normalizedMode, normalizedSearch)
-                .stream().map(PaymentResponse::fromPayment).toList();
+        return reads.payments(academicYearId,null,null,from,toExclusive,paymentStatus==null?null:paymentStatus.name(),normalizedMode,normalizedSearch);
     }
-    @GetMapping("/passes") public List<PassResponse> passes(@RequestParam(required=false) String search,@RequestParam(required=false) Long academicYearId){return passRepo.searchList(search==null?null:search.trim()).stream().filter(p -> academicYearId == null || p.getAcademicYear().getId().equals(academicYearId)).map(PassResponse::fromBusPass).toList();}
+    @GetMapping("/passes") public List<PassResponse> passes(@RequestParam(required=false) String search,@RequestParam(required=false) Long academicYearId){
+        return reads.passes(academicYearId,null,null,search);
+    }
     @GetMapping("/passes/{id}") public PassResponse pass(@PathVariable Long id){return passService.getPassForAdmin(id);}
     @GetMapping("/passes/{id}/photo") public ResponseEntity<byte[]> passPhoto(@PathVariable Long id){return passService.passPhotoForAdmin(id);}
     @GetMapping("/passes/{id}/download") public ResponseEntity<byte[]> downloadPass(@PathVariable Long id){PassResponse pass=passService.getPassForAdmin(id);return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=bus-pass-"+pass.getRollNumber()+".pdf").body(passService.generatePdfForAdmin(id));}
     @GetMapping("/notifications") public List<NotificationResponse> notifications(){return notificationRepo.findAll().stream().map(NotificationResponse::fromNotification).toList();}
     @GetMapping("/profile") public Map<String,Object> profile(){Admin a=adminRepo.findById(getCurrentUser().getId()).orElseThrow(()->new ResourceNotFoundException("Admin not found"));Map<String,Object> r=new LinkedHashMap<>();r.put("adminId",a.getAdminId());r.put("name",a.getName());r.put("email",a.getEmail());r.put("phoneNumber",a.getPhoneNumber());r.put("status",a.getStatus());return r;}
-    @GetMapping("/students/{id}/transport") public Map<String,Object> studentTransport(@PathVariable Long id){Student s=studentRepo.findById(id).orElseThrow(()->new ResourceNotFoundException("Student not found"));Map<String,Object> r=new LinkedHashMap<>();r.put("student",StudentProfileResponse.fromStudent(s));var yearHistory=studentHistoryService.history(id);r.put("history",yearHistory);r.put("assignments",yearHistory.stream().flatMap(y->y.getAllocations().stream()).toList());r.put("fees",yearHistory.stream().flatMap(y->y.getFees().stream()).toList());r.put("passes",yearHistory.stream().flatMap(y->y.getPasses().stream()).toList());r.put("transfers",yearHistory.stream().flatMap(y->y.getTransfers().stream()).toList());r.put("applications",yearHistory.stream().flatMap(y->y.getApplications().stream()).toList());r.put("payments",yearHistory.stream().flatMap(y->y.getPayments().stream()).toList());return r;}
+    @GetMapping("/students/{id}/transport") public Map<String,Object> studentTransport(@PathVariable Long id){Map<String,Object> r=new LinkedHashMap<>();r.put("student",reads.profile(id));var yearHistory=studentHistoryService.history(id);r.put("history",yearHistory);r.put("assignments",yearHistory.stream().flatMap(y->y.getAllocations().stream()).toList());r.put("fees",yearHistory.stream().flatMap(y->y.getFees().stream()).toList());r.put("passes",yearHistory.stream().flatMap(y->y.getPasses().stream()).toList());r.put("transfers",yearHistory.stream().flatMap(y->y.getTransfers().stream()).toList());r.put("applications",yearHistory.stream().flatMap(y->y.getApplications().stream()).toList());r.put("payments",yearHistory.stream().flatMap(y->y.getPayments().stream()).toList());return r;}
 
 
     @PostMapping("/academic-years")

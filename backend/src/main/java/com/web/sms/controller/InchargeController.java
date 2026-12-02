@@ -69,6 +69,8 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/incharge")
 public class InchargeController {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.TransportReadService reads;
 
     private final InchargeService inchargeService;
     private final ApplicationService applicationService;
@@ -148,6 +150,12 @@ public class InchargeController {
                 .orElseThrow(() -> new ForbiddenException("You were not assigned to a bus in the selected academic year"));
     }
 
+    private <T> Page<T> pageRows(List<T> rows,Pageable p){
+        if(p.isUnpaged())return new org.springframework.data.domain.PageImpl<>(rows);
+        int start=(int)Math.min(p.getOffset(),rows.size()),end=Math.min(start+p.getPageSize(),rows.size());
+        return new org.springframework.data.domain.PageImpl<>(rows.subList(start,end),p,rows.size());
+    }
+
     private Pageable requestedPage(boolean unpaged, Pageable pageable) { return unpaged ? Pageable.unpaged() : checked(pageable); }
     private Pageable checked(Pageable pageable) {
         if (pageable.getPageNumber() < 0 || pageable.getPageSize() < 1 || pageable.getPageSize() > 6000) {
@@ -200,8 +208,7 @@ public class InchargeController {
 
     @GetMapping("/fees")
     public List<com.web.sms.dto.response.FeeResponse> fees(@RequestParam(required = false) Long academicYearId) {
-        return feeRepo.findForIncharge(requireAssignedBus(academicYearId).getId(), academicYearId)
-                .stream().map(com.web.sms.dto.response.FeeResponse::fromFee).toList();
+        return reads.staffFees(academicYearId,getCurrentUser().getId());
     }
 
     @PostMapping("/payments/order")
@@ -220,12 +227,15 @@ public class InchargeController {
 
     @GetMapping("/passes")
     public List<PassResponse> passes(@RequestParam(required = false) Long academicYearId) {
-        return passRepo.findForIncharge(requireAssignedBus(academicYearId).getId(), academicYearId)
-                .stream().map(PassResponse::fromBusPass).toList();
+        return reads.staffPasses(academicYearId,getCurrentUser().getId());
     }
-    @GetMapping("/passes/{id}") public PassResponse pass(@PathVariable Long id){return passService.getPassForIncharge(id,requireAssignedBus().getId());}
-    @GetMapping("/passes/{id}/photo") public ResponseEntity<byte[]> passPhoto(@PathVariable Long id){return passService.passPhotoForIncharge(id,requireAssignedBus().getId());}
-    @GetMapping("/passes/{id}/download") public ResponseEntity<byte[]> downloadPass(@PathVariable Long id){PassResponse pass=passService.getPassForIncharge(id,requireAssignedBus().getId());return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=bus-pass-"+pass.getRollNumber()+".pdf").body(passService.generatePdfForIncharge(id,requireAssignedBus().getId()));}
+    private Long requirePassAccess(Long id){
+        if(!reads.canViewPass(id,getCurrentUser().getId()))throw new ForbiddenException("This pass does not belong to a bus you managed in that academic year");
+        return id;
+    }
+    @GetMapping("/passes/{id}") public PassResponse pass(@PathVariable Long id){return passService.getPassForAdmin(requirePassAccess(id));}
+    @GetMapping("/passes/{id}/photo") public ResponseEntity<byte[]> passPhoto(@PathVariable Long id){return passService.passPhotoForAdmin(requirePassAccess(id));}
+    @GetMapping("/passes/{id}/download") public ResponseEntity<byte[]> downloadPass(@PathVariable Long id){PassResponse pass=passService.getPassForAdmin(requirePassAccess(id));return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=bus-pass-"+pass.getRollNumber()+".pdf").body(passService.generatePdfForAdmin(requirePassAccess(id)));}
 
     @GetMapping("/reports")
     public DashboardResponse reports(){return operations.dashboard(requireAssignedBus());}
@@ -240,21 +250,14 @@ public class InchargeController {
 
     @GetMapping("/applications")
     public Page<ApplicationResponse> getApplications(@RequestParam(required = false) ApplicationStatus status, @RequestParam(required = false) Long academicYearId, @RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
-        Bus bus = academicYearId == null ? getAssignedBus() : requireAssignedBus(academicYearId);
-        if (bus == null) return Page.empty();
-        return applicationService.getApplicationsByBus(bus.getId(), status, academicYearId, requestedPage(unpaged,pageable));
+        Bus bus=academicYearId==null?getAssignedBus():requireAssignedBus(academicYearId);
+        if(bus==null)return Page.empty();
+        var rows=reads.applications(academicYearId,bus.getId(),null,status==null?null:status.name(),null);
+        return pageRows(rows,requestedPage(unpaged,pageable));
     }
     @GetMapping("/applications/summary")
     public Map<String,Long> applicationSummary(@RequestParam(required = false) Long academicYearId) {
-        Bus bus = requireAssignedBus(academicYearId);
-        Map<String,Long> result = new LinkedHashMap<>();
-        List<BusApplication> apps = applicationRepo.findByBusId(bus.getId(), Pageable.unpaged()).getContent().stream()
-                .filter(a -> academicYearId == null || (a.getAcademicYear() != null && a.getAcademicYear().getId().equals(academicYearId)))
-                .toList();
-        result.put("total", (long) apps.size());
-        for (ApplicationStatus status : ApplicationStatus.values())
-            result.put(status.name().toLowerCase(), apps.stream().filter(a -> a.getStatus() == status).count());
-        return result;
+        return reads.applicationSummary(academicYearId,requireAssignedBus(academicYearId).getId());
     }
 
     @PutMapping("/applications/{id}/approve")
@@ -291,15 +294,21 @@ public class InchargeController {
 
     @GetMapping("/students")
     public Page<InchargeStudentResponse> getStudents(@RequestParam(required=false) String search,@RequestParam(required=false) String branch,@RequestParam(required=false) Integer year,@RequestParam(required=false) Long boardingPointId,@RequestParam(required=false) String paymentStatus,@RequestParam(required=false) String passStatus,@RequestParam(required=false) Long academicYearId,@RequestParam(defaultValue="false") boolean unpaged,Pageable pageable) {
-        return operations.students(requireAssignedBus(academicYearId),search,branch,year,boardingPointId,paymentStatus,passStatus,academicYearId,requestedPage(unpaged,pageable));
+        return pageRows(reads.staffStudents(getCurrentUser().getId(),academicYearId,search,branch==null||branch.isBlank()?null:branch,year,boardingPointId,paymentStatus==null||paymentStatus.isBlank()?null:paymentStatus,passStatus==null||passStatus.isBlank()?null:passStatus),requestedPage(unpaged,pageable));
     }
     @PutMapping(value="/students/{studentId}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) public StudentProfileResponse updateStudent(@PathVariable Long studentId,@Valid @RequestPart("student") UpdateStudentRequest req,@RequestPart(value="photo",required=false) org.springframework.web.multipart.MultipartFile photo){return adminService.updateStudentForIncharge(studentId,requireAssignedBus().getId(),req,photo,getCurrentUser().getUsername());}
 
     @GetMapping("/transfers")
-    public Page<TransferResponse> getTransfers(@RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
-        Bus bus = getAssignedBus();
+    public Page<TransferResponse> getTransfers(@RequestParam(required=false) Long academicYearId,@RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
+        Bus bus = academicYearId==null?getAssignedBus():requireAssignedBus(academicYearId);
         if (bus == null) return Page.empty();
-        return transferService.getTransfersByBus(bus.getId(), requestedPage(unpaged,pageable));
+        Long active=reads.activeYearId();var rows=reads.transfers(academicYearId,bus.getId(),null,null);
+        rows.forEach(row->{
+            if(!java.util.Objects.equals(active,row.getAcademicYearId()))return;
+            if(row.getStatus()==com.web.sms.enums.TransferStatus.TRANSFER_REQUESTED&&bus.getId().equals(row.getCurrentBusId()))row.setApprovalStage("RELEASE");
+            if(row.getStatus()==com.web.sms.enums.TransferStatus.OLD_INCHARGE_APPROVED&&bus.getId().equals(row.getRequestedBusId()))row.setApprovalStage("ACCEPTANCE");
+        });
+        return pageRows(rows,requestedPage(unpaged,pageable));
     }
 
     @GetMapping("/transfers/pending-release")
@@ -376,34 +385,22 @@ public class InchargeController {
         String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
         LocalDateTime from = fromDate == null ? null : fromDate.atStartOfDay();
         LocalDateTime toExclusive = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
-        Bus bus = academicYearId == null ? requireAssignedBus() : requireAssignedBus(academicYearId);
-        return paymentRepo.findForInchargeReport(bus.getId(), academicYearId, from, toExclusive,
-                        paymentStatus, normalizedMode, normalizedSearch).stream()
-                .map(PaymentResponse::fromPayment)
-                .toList();
+        return reads.staffPayments(getCurrentUser().getId(),academicYearId,from,toExclusive,paymentStatus==null?null:paymentStatus.name(),normalizedMode,normalizedSearch);
     }
 
     @GetMapping("/students/{studentId}/photo")
     public ResponseEntity<byte[]> getStudentPhoto(@PathVariable Long studentId) {
-        var allowed=authorizedStudentHistory(studentId);
+        var allowed=reads.allowedHistoryYears(studentId,getCurrentUser().getId());
         if(allowed.isEmpty())throw new ForbiddenException("This student was not assigned to a bus you managed");
-        TransportAllocation allocation = allocationRepo.findByStudentId(studentId).stream().findFirst().orElseThrow(()->new ResourceNotFoundException("Student allocation not found"));
-        Student st = allocation.getStudent();
-        if (st.getPhotoData() == null || st.getPhotoData().length == 0) throw new ResourceNotFoundException("Student photo not found");
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(st.getPhotoContentType() == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : st.getPhotoContentType()))
-                .body(st.getPhotoData());
+        return passService.studentPhotoResponse(studentId);
+
     }
 
     @GetMapping("/students/{studentId}/history")
     public List<StudentYearHistoryResponse> studentHistory(@PathVariable Long studentId){return authorizedStudentHistory(studentId);}
 
     private List<StudentYearHistoryResponse> authorizedStudentHistory(Long studentId){
-        var assignments=busInchargeAssignmentRepo.findByInchargeId(getCurrentUser().getId());
-        java.util.Set<String> scopes=assignments.stream().map(a->a.getBus().getId()+":"+a.getAcademicYear().getId()).collect(java.util.stream.Collectors.toSet());
-        java.util.Set<Long> allowedYears=allocationRepo.findByStudentId(studentId).stream()
-                .filter(a->a.getBus()!=null&&a.getAcademicYear()!=null&&scopes.contains(a.getBus().getId()+":"+a.getAcademicYear().getId()))
-                .map(a->a.getAcademicYear().getId()).collect(java.util.stream.Collectors.toSet());
+        java.util.Set<Long> allowedYears=reads.allowedHistoryYears(studentId,getCurrentUser().getId());
         if(allowedYears.isEmpty())throw new ForbiddenException("This student was not assigned to a bus you managed");
         return studentHistoryService.history(studentId,allowedYears);
     }
