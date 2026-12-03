@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+    // Allows a resend shortly after the five-minute code expires. The challenge itself cannot authenticate.
+    private static final long LOGIN_CHALLENGE_LIFETIME_MS = 10 * 60 * 1000L;
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.security.CustomUserDetailsService identities;
     private final AuthenticationManager authenticationManager;
@@ -52,13 +54,13 @@ public class AuthService {
                 new UsernamePasswordAuthenticationToken(request.getRollNumber(), request.getPassword()));
         UserPrincipal principal = (UserPrincipal) authentication.getPrincipal();
         if (principal.getRole() == Role.STUDENT) return buildLogin(principal);
-        String email = getEmail(principal);
+        String email = principal.getEmail();
         if (email == null || email.isBlank()) throw new BadRequestException("This account has no email address. Contact the transport administrator.");
         otpService.send(email, OtpService.loginPurpose(principal.getUsername()));
         LoginResponse response = new LoginResponse(null, buildUserInfo(principal, email));
         response.setOtpRequired(true);
         response.setOtpChallengeToken(tokenProvider.generateVerificationToken(principal.getUsername(), "LOGIN_OTP",
-                java.util.Map.of("email", email, "role", principal.getRole().name(), "id", principal.getId()), 5 * 60 * 1000));
+                java.util.Map.of("email", email, "role", principal.getRole().name(), "id", principal.getId()), LOGIN_CHALLENGE_LIFETIME_MS));
         return response;
     }
 
@@ -66,13 +68,14 @@ public class AuthService {
         Claims claims;
         try { claims = tokenProvider.getVerifiedClaims(challengeToken, "LOGIN_OTP"); }
         catch (Exception e) { throw new BadRequestException("Your login verification expired. Please sign in again."); }
-        String email = claims.get("email", String.class); otpService.verify(email, OtpService.loginPurpose(claims.getSubject()), otp);
+        String email = claims.get("email", String.class);
         Role role = Role.valueOf(claims.get("role", String.class));
         Long id = claims.get("id", Long.class);
         String loginId = claims.getSubject();
         UserPrincipal principal=identities.loadUser(loginId,role);
-        if(!principal.isEnabled()||!id.equals(principal.getId())||!email.equals(identities.email(principal)))
+        if(!principal.isEnabled()||!id.equals(principal.getId())||!email.equals(principal.getEmail()))
             throw new BadRequestException("Account changed during verification. Please sign in again.");
+        otpService.verify(email, OtpService.loginPurpose(loginId), otp);
         return buildLogin(principal);
     }
 
@@ -83,12 +86,12 @@ public class AuthService {
         }
         catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) { throw new BadRequestException("Your login verification expired. Please sign in again."); }
         UserPrincipal principal=identities.loadUser(claims.getSubject(),Role.valueOf(claims.get("role",String.class)));
-        String email=identities.email(principal);
+        String email=principal.getEmail();
         if(!principal.isEnabled()||!principal.getId().equals(claims.get("id",Long.class))||!java.util.Objects.equals(email,claims.get("email",String.class)))
             throw new BadRequestException("Account changed during verification. Please sign in again.");
         // Preserve rate-limit and provider errors instead of misreporting them as token expiry.
         otpService.send(email,OtpService.loginPurpose(principal.getUsername()));
-        return tokenProvider.generateVerificationToken(principal.getUsername(),"LOGIN_OTP",java.util.Map.of("email",email,"role",principal.getRole().name(),"id",principal.getId()),5*60*1000);
+        return tokenProvider.generateVerificationToken(principal.getUsername(),"LOGIN_OTP",java.util.Map.of("email",email,"role",principal.getRole().name(),"id",principal.getId()),LOGIN_CHALLENGE_LIFETIME_MS);
     }
 
     public void sendRegistrationOtp(String email) {
@@ -178,9 +181,8 @@ public class AuthService {
     }
 
     private LoginResponse buildLogin(UserPrincipal principal) {
-        String email = getEmail(principal);
+        String email = principal.getEmail();
         return new LoginResponse(tokenProvider.generateToken(principal), buildUserInfo(principal, email));
     }
-    private String getEmail(UserPrincipal principal) { return identities.email(principal); }
     private LoginResponse.UserInfo buildUserInfo(UserPrincipal principal, String email) { return new LoginResponse.UserInfo(principal.getId(), principal.getLoginId(), principal.getName(), principal.getRole(), email); }
 }

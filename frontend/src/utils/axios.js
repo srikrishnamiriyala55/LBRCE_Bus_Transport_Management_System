@@ -10,7 +10,7 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token) {
+    if (token && !config.url?.startsWith('/auth/')) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -21,9 +21,10 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A stale/invalid token may receive either 401 or 403 after a deployment.
-    // Clear it and ask the user to authenticate again instead of leaving a broken dashboard.
-    if ([401, 403].includes(error.response?.status) && !error.config?.url?.includes('/auth/login') && window.location.pathname !== '/login') {
+    // A forbidden record is a permission error, so keep the current session.
+    const token = localStorage.getItem('token');
+    if (error.response?.status === 401 && token &&
+        error.config?.headers?.Authorization === `Bearer ${token}` && window.location.pathname !== '/login') {
       // Save current location so login can redirect back after successful auth
       sessionStorage.setItem('redirectAfterLogin', window.location.pathname + window.location.search);
       localStorage.removeItem('token');

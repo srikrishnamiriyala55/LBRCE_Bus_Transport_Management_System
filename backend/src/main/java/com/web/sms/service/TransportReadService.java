@@ -30,6 +30,42 @@ public class TransportReadService {
         return list("select p.id,p.station_name,p.fee_amount,p.order_index,p.status,p.bus_id,b.bus_number from boarding_points p join bus b on b.id=p.bus_id where (:bus is null or p.bus_id=:bus) and (:activeOnly=false or p.status='ACTIVE') order by b.bus_number,p.order_index,p.station_name",
             new MapSqlParameterSource("bus",bus).addValue("activeOnly",activeOnly),BoardingPointResponse.class);
     }
+    public List<Map<String,Object>> inchargeDirectory() {
+        return jdbc.queryForList("""
+                select id, teacher_id teacherId, name, email, phone_number phoneNumber, address,
+                       department, designation, status, photo_content_type photoContentType,
+                       created_at createdAt, updated_at updatedAt
+                from incharge order by id
+                """, Map.of());
+    }
+
+    public Map<String,Object> inchargeProfile(Long inchargeId) {
+        return jdbc.queryForMap("""
+                select i.teacher_id teacherId, i.name, i.email, i.phone_number phoneNumber, i.address,
+                       i.department, i.designation,
+                       case when octet_length(i.photo_data) > 0 then true else false end photoAvailable,
+                       (select b.bus_number from bus b where b.incharge_id = i.id order by b.id limit 1) assignedBus
+                from incharge i where i.id = :id
+                """, Map.of("id", inchargeId));
+    }
+
+    public Set<Long> facultyBusScope(Long incharge, Long year, boolean active) {
+        String sql = active
+                ? "select id from bus where incharge_id = :incharge"
+                : "select distinct bus_id from bus_incharge_assignment where incharge_id = :incharge and academic_year_id = :year";
+        return new HashSet<>(jdbc.query(sql, Map.of("incharge", incharge, "year", year), (rs, n) -> rs.getLong(1)));
+    }
+
+    public List<BoardingPointResponse> boardingPointsForBuses(Set<Long> busIds) {
+        if (busIds == null) return boardingPoints(null, false);
+        if (busIds.isEmpty()) return List.of();
+        return list("""
+                select p.id,p.station_name,p.fee_amount,p.order_index,p.status,p.bus_id,b.bus_number
+                from boarding_points p join bus b on b.id=p.bus_id
+                where p.bus_id in (:ids) order by b.bus_number,p.order_index,p.station_name
+                """, new MapSqlParameterSource("ids", busIds), BoardingPointResponse.class);
+    }
+
     public Set<Long> allowedHistoryYears(Long student,Long incharge){
         return new HashSet<>(jdbc.query("select distinct a.academic_year_id from transport_allocation a join bus_incharge_assignment h on h.bus_id=a.bus_id and h.academic_year_id=a.academic_year_id where a.student_id=:student and h.incharge_id=:incharge",
             new MapSqlParameterSource("student",student).addValue("incharge",incharge),(rs,n)->rs.getLong(1)));

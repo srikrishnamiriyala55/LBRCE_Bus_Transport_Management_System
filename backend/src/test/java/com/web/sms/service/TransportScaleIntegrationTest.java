@@ -124,7 +124,31 @@ class TransportScaleIntegrationTest {
         assertEquals(403,get("/api/incharge/students/1/history",teacher).statusCode());
         var history=get("/api/student/history",student);assertEquals(200,history.statusCode());assertEquals(2,mapper.readTree(history.body()).size());
         String challenge=tokens.generateVerificationToken("auditadmin","LOGIN_OTP",Map.of("role","ADMIN","id",1L),60000);
-        assertEquals(403,get("/api/admin/students",challenge).statusCode());
+        assertEquals(401,get("/api/admin/students",challenge).statusCode());
+        for (String route : List.of(
+                "dashboard", "buses", "boarding-points", "incharges", "academic-years", "audit-logs",
+                "transfers", "passes", "notifications", "payments", "profile")) {
+            assertEquals(200, get("/api/admin/" + route, admin).statusCode(), route);
+        }
+        for (String route : List.of("dashboard", "assigned-bus", "profile", "transfers", "notifications", "academic-years")) {
+            assertEquals(200, get("/api/incharge/" + route, teacher).statusCode(), route);
+        }
+        for (String route : List.of("dashboard", "profile", "buses", "applications", "fees", "payments", "pass", "transfers", "notifications", "academic-years")) {
+            assertEquals(200, get("/api/student/" + route, student).statusCode(), route);
+        }
+        var facultyAdmin = get("/api/admin/faculty/overview", admin);
+        assertEquals(200, facultyAdmin.statusCode());
+        assertEquals(160, mapper.readTree(facultyAdmin.body()).path("options").path("buses").size());
+        for (long year : List.of(1L, 2L)) {
+            var facultyIncharge = get("/api/incharge/faculty/overview?academicYearId=" + year, teacher);
+            assertEquals(200, facultyIncharge.statusCode());
+            var options = mapper.readTree(facultyIncharge.body()).path("options");
+            assertEquals(1, options.path("buses").size());
+            assertEquals(160, options.path("buses").get(0).path("id").asInt());
+            assertEquals(1, options.path("points").size());
+            assertEquals(year == 2L, options.path("editable").asBoolean());
+        }
+        assertEquals(403, get("/api/admin/faculty/overview", teacher).statusCode());
     }
     private java.net.http.HttpResponse<String> get(String path,String token)throws Exception{
         long start=System.nanoTime();
@@ -155,6 +179,50 @@ class TransportScaleIntegrationTest {
             var verified=post("/api/auth/login/verify-otp",Map.of("challengeToken",refreshed,"otp",deliveredOtp.get()));assertEquals(200,verified.statusCode());
             assertTrue(tokens.validateToken(mapper.readTree(verified.body()).path("token").asText()));
             assertEquals(400,post("/api/auth/login/verify-otp",Map.of("challengeToken",refreshed,"otp",deliveredOtp.get())).statusCode());
+        }
+        String email = "registration-" + java.util.UUID.randomUUID() + "@example.invalid";
+        String studentId = "AUDREG" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
+        try {
+            assertEquals(200, post("/api/auth/registration-otp/send", Map.of("email", email)).statusCode());
+            var verified = post("/api/auth/registration-otp/verify", Map.of("email", email, "otp", deliveredOtp.get()));
+            assertEquals(200, verified.statusCode());
+            assertTrue(mapper.readTree(verified.body()).hasNonNull("verificationToken"));
+            assertEquals(400, post("/api/auth/registration-otp/verify", Map.of("email", email, "otp", deliveredOtp.get())).statusCode());
+            Map<String, Object> form = Map.ofEntries(
+                    Map.entry("rollNumber", studentId), Map.entry("name", "Synthetic registration"),
+                    Map.entry("email", email), Map.entry("phoneNumber", "9000000010"),
+                    Map.entry("parentName", "Synthetic guardian"), Map.entry("parentPhoneNumber", "9000000011"),
+                    Map.entry("branch", "CSE"), Map.entry("year", 1), Map.entry("semester", 1),
+                    Map.entry("dob", "2004-01-01"), Map.entry("gender", "OTHER"), Map.entry("bloodGroup", "O+"),
+                    Map.entry("address", "Test address"), Map.entry("password", "TestLogin@1"),
+                    Map.entry("emailVerificationToken", mapper.readTree(verified.body()).path("verificationToken").asText()));
+            assertEquals(201, registerStudent(form).statusCode());
+            assertEquals(400, registerStudent(form).statusCode());
+            var registeredLogin = post("/api/auth/login", Map.of("rollNumber", studentId, "password", "TestLogin@1"));
+            assertEquals(200, registeredLogin.statusCode());
+            assertTrue(tokens.validateToken(mapper.readTree(registeredLogin.body()).path("token").asText()));
+        } finally {
+            jdbc.update("delete d from student_academic_details d join student s on s.id = d.student_id where s.student_id = ? and s.email = ?", studentId, email);
+            jdbc.update("delete from student where student_id = ? and email = ?", studentId, email);
+            jdbc.update("delete from otp_challenge where email = ?", email);
+        }
+    }
+
+    private java.net.http.HttpResponse<String> registerStudent(Map<String, Object> form) throws Exception {
+        String boundary = "btms-test-boundary";
+        var bytes = new java.io.ByteArrayOutputStream();
+        bytes.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"student\"\r\n"
+                + "Content-Type: application/json\r\n\r\n" + mapper.writeValueAsString(form)
+                + "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"test.png\"\r\n"
+                + "Content-Type: image/png\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        bytes.write(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/auth/register/student"))
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .timeout(java.time.Duration.ofSeconds(30))
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(bytes.toByteArray())).build();
+            return client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
         }
     }
     private java.net.http.HttpResponse<String> post(String path,Object body)throws Exception{

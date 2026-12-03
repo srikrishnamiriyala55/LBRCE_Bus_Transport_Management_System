@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/axios';
@@ -22,6 +22,9 @@ const Login = () => {
   const [loginChallenge, setLoginChallenge] = useState(null);
   const [loginOtp, setLoginOtp] = useState('');
   const [loginOtpTimer, setLoginOtpTimer] = useState(0);
+  const [signingIn, setSigningIn] = useState(false);
+  const loginRequest = useRef(false);
+  const loginDeadline = useRef(0);
   const [registration, setRegistration] = useState({
     rollNumber: '', name: '', email: '', phoneNumber: '', branch: '',
     year: '', semester: '', dob: '', gender: '', address: '', bloodGroup: '',
@@ -33,7 +36,7 @@ const Login = () => {
     if (registrationOtpTimer <= 0 && loginOtpTimer <= 0) return undefined;
     const interval = window.setInterval(() => {
       setRegistrationOtpTimer((current) => Math.max(0, current - 1));
-      setLoginOtpTimer((current) => Math.max(0, current - 1));
+      setLoginOtpTimer(Math.max(0, Math.ceil((loginDeadline.current - Date.now()) / 1000)));
     }, 1000);
     return () => window.clearInterval(interval);
   }, [registrationOtpTimer > 0, loginOtpTimer > 0]);
@@ -71,8 +74,10 @@ const Login = () => {
     const savedRedirect = sessionStorage.getItem('redirectAfterLogin');
     if (savedRedirect) {
       sessionStorage.removeItem('redirectAfterLogin');
-      navigate(savedRedirect);
-      return;
+      if (savedRedirect.startsWith(`/${user.role?.toLowerCase()}/`)) {
+        navigate(savedRedirect, { replace: true });
+        return;
+      }
     }
     if (user.role === 'STUDENT') navigate('/student/dashboard');
     else if (user.role === 'INCHARGE') navigate('/incharge/dashboard');
@@ -81,56 +86,74 @@ const Login = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (loginRequest.current) return;
+    loginRequest.current = true;
     setError('');
     setIsLoading(true);
     try {
       const result = await login(rollNumber, password);
       if (result.otpRequired) {
         setLoginChallenge(result);
-        setLoginOtpTimer(300);
+        startLoginCountdown(result.otpExpiresInSeconds);
+        setPassword('');
         setSuccess('A 6-digit verification code was sent to your registered email.');
       }
       else navigateForRole(result);
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
     } finally {
+      loginRequest.current = false;
       setIsLoading(false);
     }
   };
 
   const verifyLoginOtp = async (event) => {
     event.preventDefault();
+    if (loginRequest.current || signingIn) return;
     setError('');
-    if (loginOtpTimer === 0) {
+    if (Date.now() >= loginDeadline.current) {
       setError('The OTP has expired. Please request a new OTP.');
       return;
     }
+    loginRequest.current = true;
     setIsLoading(true);
     try {
       const user = await completeOtpLogin(loginChallenge.otpChallengeToken, loginOtp);
-      setLoginOtpTimer(0);
+      // Leave the OTP form immediately, even while the dashboard chunk is loading.
+      setSigningIn(true);
+      setLoginChallenge(null);
+      setSuccess('');
       navigateForRole(user);
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid or expired OTP.');
+      setError(err.response?.data?.message || 'Verification could not be completed. Check your connection and try again.');
     } finally {
+      loginRequest.current = false;
       setIsLoading(false);
     }
   };
 
   const resendLoginOtp = async () => {
+    if (loginRequest.current) return;
+    loginRequest.current = true;
     setError('');
     setIsLoading(true);
     try {
       const response = await api.post('/auth/login/resend-otp', { challengeToken: loginChallenge.otpChallengeToken });
       setLoginChallenge(current => ({ ...current, otpChallengeToken: response.data.challengeToken }));
       setLoginOtp('');
-      setLoginOtpTimer(300);
+      startLoginCountdown(response.data.otpExpiresInSeconds);
       setSuccess('A new OTP was sent.');
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to resend OTP.');
     } finally {
+      loginRequest.current = false;
       setIsLoading(false);
     }
+  };
+
+  const startLoginCountdown = (seconds = 300) => {
+    loginDeadline.current = Date.now() + seconds * 1000;
+    setLoginOtpTimer(seconds);
   };
 
   const sendRegistrationOtp = async () => {
@@ -298,15 +321,15 @@ const Login = () => {
 
         {success && <div className="mb-4 p-3 bg-green-50 border-l-4 border-green-500 text-green-700 text-sm">{success}</div>}
 
-        {loginChallenge ? <form onSubmit={verifyLoginOtp} className="space-y-5">
+        {signingIn ? <p role="status" className="text-center text-sm text-blue-700">Opening your dashboard…</p> : loginChallenge ? <form onSubmit={verifyLoginOtp} className="space-y-5">
           <p className="text-sm text-gray-600">Verify the code sent to <strong>{loginChallenge.user?.email}</strong>.</p>
           <div className={`rounded-md border px-3 py-2 text-center text-sm font-medium ${loginOtpTimer > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
-            {loginOtpTimer > 0 ? <>OTP expires in <span className="font-mono text-base">{formatTimer(loginOtpTimer)}</span></> : 'OTP expired. Request a new OTP.'}
+            {isLoading ? 'Processing your request…' : loginOtpTimer > 0 ? <>OTP expires in <span className="font-mono text-base">{formatTimer(loginOtpTimer)}</span></> : 'OTP expired. Request a new OTP.'}
           </div>
           <input required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" className="input-field" placeholder="Enter 6-digit OTP" value={loginOtp} onChange={e=>setLoginOtp(e.target.value.replace(/\D/g,''))}/>
           <button type="submit" disabled={isLoading || loginOtp.length !== 6 || loginOtpTimer === 0} className="w-full btn-primary py-3 disabled:cursor-not-allowed disabled:opacity-60">{isLoading?'Verifying...':'Verify and Sign In'}</button>
           <button type="button" disabled={isLoading} onClick={resendLoginOtp} className="w-full text-sm text-blue-700 hover:text-blue-900 disabled:opacity-50">Resend OTP</button>
-          <button type="button" className="w-full text-sm text-blue-700" onClick={()=>{setLoginChallenge(null);setLoginOtp('');setLoginOtpTimer(0);}}>Back to sign in</button>
+          <button type="button" disabled={isLoading} className="w-full text-sm text-blue-700" onClick={()=>{loginDeadline.current=0;setLoginChallenge(null);setLoginOtp('');setLoginOtpTimer(0);setError('');setSuccess('');}}>Back to sign in</button>
         </form> : !isRegistering ? <form onSubmit={handleLogin} className="space-y-5">
           <div>
             <label htmlFor="loginId" className="block text-sm font-medium text-gray-700 mb-1">Roll Number / User ID</label>
@@ -353,7 +376,7 @@ const Login = () => {
             disabled={isLoading}
             className="w-full btn-primary py-3 flex justify-center items-center"
           >
-            {isLoading ? <Loader2 className="animate-spin" size={20} /> : 'Sign In'}
+            {isLoading ? <><Loader2 className="animate-spin" size={20} /> Checking sign-in…</> : 'Sign In'}
           </button>
           <div className="relative py-1"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-xs uppercase text-gray-400">New student</span></div></div>
           <button type="button" onClick={openRegistration} className="w-full btn-secondary py-3 flex justify-center items-center gap-2">

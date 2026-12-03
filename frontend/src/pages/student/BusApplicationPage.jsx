@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../utils/axios';
 import { useToast } from '../../components/common/Toast';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
-import { DEPARTMENTS, normalizePhone, semestersForYear, yearsForDepartment } from '../../utils/academicOptions';
 
 const BusApplicationPage = () => {
   const [buses, setBuses] = useState([]);
@@ -13,56 +12,45 @@ const BusApplicationPage = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [eligibility, setEligibility] = useState(null);
-  const [studentDetails, setStudentDetails] = useState({
-    rollNumber: '', name: '', email: '', phoneNumber: '', dob: '', gender: '', address: '',
-    branch: '', year: '', semester: '', bloodGroup: '', parentName: '', parentPhoneNumber: ''
-  });
-  const [photo, setPhoto] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState('');
   const navigate = useNavigate();
   const { addToast } = useToast();
 
   useEffect(() => {
-    Promise.all([api.get('/student/dashboard'), api.get('/student/buses'), api.get('/student/profile')])
-      .then(([dashboardResponse, busesResponse, profileResponse]) => {
-        const dashboard = dashboardResponse.data.data || dashboardResponse.data;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    async function loadApplication() {
+      try {
+        const {data} = await api.get('/student/dashboard', {signal});
+        const dashboard = data.data || data;
+        if (signal.aborted) return;
         setEligibility(dashboard);
-        setBuses(dashboard.canApply ? busesResponse.data : []);
-        const profile = profileResponse.data;
-        setStudentDetails({
-          rollNumber: profile.rollNumber || '', name: profile.name || '', email: profile.email || '',
-          phoneNumber: profile.phoneNumber || '', dob: profile.dob || '', gender: profile.gender || '',
-          address: profile.address || '', branch: profile.branch || '', year: profile.year || '',
-          semester: profile.semester || '', bloodGroup: profile.bloodGroup || '', parentName: profile.parentName || '',
-          parentPhoneNumber: profile.parentPhoneNumber || ''
-        });
-      })
-      .catch((err) => addToast(err.response?.data?.message || 'Failed to check application eligibility', 'error'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => () => {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-  }, [photoPreview]);
-
-  const fetchBoardingPoints = async (busId) => {
-    try {
-      const res = await api.get(`/student/buses/${busId}/boarding-points`);
-      setBoardingPoints(res.data);
-    } catch (err) {
-      addToast('Failed to load boarding points', 'error');
+        if (dashboard.canApply) {
+          const response = await api.get('/student/buses', {signal});
+          if (!signal.aborted) setBuses(response.data);
+        }
+      } catch (error) {
+        if (!signal.aborted) addToast(error.response?.data?.message || 'Failed to load application options', 'error');
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
     }
-  };
+    loadApplication();
+    return () => controller.abort();
+  }, [addToast]);
 
-  const handleBusChange = (e) => {
-    const busId = e.target.value;
-    setSelectedBus(busId);
+  useEffect(() => {
+    if (!selectedBus) return;
+    const controller = new AbortController();
+    api.get(`/student/buses/${selectedBus}/boarding-points`, {signal: controller.signal})
+      .then(response => { if (!controller.signal.aborted) setBoardingPoints(response.data); })
+      .catch(() => { if (!controller.signal.aborted) addToast('Failed to load boarding points', 'error'); });
+    return () => controller.abort();
+  }, [selectedBus, addToast]);
+
+  const handleBusChange = (event) => {
     setSelectedPoint('');
-    if (busId) {
-      fetchBoardingPoints(busId);
-    } else {
-      setBoardingPoints([]);
-    }
+    setBoardingPoints([]);
+    setSelectedBus(event.target.value);
   };
 
   const handleSubmit = async (e) => {
@@ -82,32 +70,6 @@ const BusApplicationPage = () => {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handlePhotoChange = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type)) {
-      addToast('Select a JPEG or PNG photo', 'error');
-      event.target.value = '';
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      addToast('Student photo must not exceed 2 MB', 'error');
-      event.target.value = '';
-      return;
-    }
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    setPhoto(file);
-    setPhotoPreview(URL.createObjectURL(file));
-  };
-
-  const updateStudentDetails = (event) => {
-    const { name, value } = event.target;
-    const nextValue = ['phoneNumber', 'parentPhoneNumber'].includes(name) ? normalizePhone(value) : value;
-    setStudentDetails((current) => ({ ...current, [name]: nextValue,
-      ...(name === 'year' ? { semester: '' } : {}),
-      ...(name === 'branch' ? { year: '', semester: '' } : {}) }));
   };
 
   if (loading) return <LoadingSpinner />;

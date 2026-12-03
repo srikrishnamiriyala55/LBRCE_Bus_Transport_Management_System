@@ -26,7 +26,7 @@ export default function ApplicationManagementPage() {
   const [viewingApp, setViewingApp] = useState(null);
   const [actionType, setActionType] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [summary, setSummary] = useState({});
+
   const [academicYears, setAcademicYears] = useState([]);
   const [yearsLoaded, setYearsLoaded] = useState(false);
   const { addToast } = useToast();
@@ -50,28 +50,37 @@ export default function ApplicationManagementPage() {
     return () => { active = false; };
   }, [addToast]);
 
-  const fetchApplications = useCallback(async () => {
+  const [revision, setRevision] = useState(0);
+
+  const fetchApplications = useCallback(async (signal) => {
     setLoading(true);
     try {
       const params = { unpaged: true };
       if (filters.academicYearId) params.academicYearId = filters.academicYearId;
-      const [response, summaryResponse] = await Promise.all([
-        api.get('/incharge/applications', { params }),
-        api.get('/incharge/applications/summary', { params: { academicYearId: filters.academicYearId || undefined } }),
-      ]);
-      setApplications(response.data.content || response.data || []);
-      setSummary(summaryResponse.data || {});
+      const response = await api.get('/incharge/applications', {params, signal});
+      if (!signal?.aborted) setApplications(response.data.content || response.data || []);
     } catch (error) {
-      addToast(error.response?.data?.message || 'Failed to load applications', 'error');
+      if (!signal?.aborted) addToast(error.response?.data?.message || 'Failed to load applications', 'error');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filters.academicYearId, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
-    fetchApplications();
-  }, [yearsLoaded, fetchApplications]);
+    const controller = new AbortController();
+    fetchApplications(controller.signal);
+    return () => controller.abort();
+  }, [yearsLoaded, fetchApplications, revision]);
+
+  const summary = useMemo(() => {
+    const counts = {total: applications.length, pending: 0, under_review: 0, approved: 0, rejected: 0, cancelled: 0};
+    for (const application of applications) {
+      const status = application.status?.toLowerCase();
+      if (status && status !== 'total' && Object.hasOwn(counts, status)) counts[status]++;
+    }
+    return counts;
+  }, [applications]);
 
   // Keep URL in sync when status filter changes
   const handleStatusChange = (newStatus) => {
@@ -98,7 +107,7 @@ export default function ApplicationManagementPage() {
       else await api.put(`/incharge/applications/${currentApp.id}/reject`, { remarks: remarks.trim() });
       addToast(`Application ${actionType.toLowerCase()}d successfully`, 'success');
       setDialogOpen(false);
-      await fetchApplications();
+      setRevision(value => value + 1);
     } catch (error) {
       addToast(error.response?.data?.message || 'Action failed', 'error');
     }
@@ -161,7 +170,7 @@ export default function ApplicationManagementPage() {
           <h2 className="text-xl font-bold">Manage Applications</h2>
           <p className="text-sm text-gray-500">{filtered.length} matching application(s)</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={fetchApplications}>Refresh</button>
+        <button type="button" className="btn-secondary" onClick={() => setRevision(value => value + 1)}>Refresh</button>
       </div>
 
       {/* Clickable summary chips */}

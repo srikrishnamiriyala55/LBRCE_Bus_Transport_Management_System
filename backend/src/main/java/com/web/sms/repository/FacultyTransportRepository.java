@@ -10,4 +10,5 @@ public interface FacultyTransportRepository extends JpaRepository<FacultyTranspo
  long countByAcademicYearIdAndStatus(Long yearId,String status);
  boolean existsByEmployeeIdAndAcademicYearId(String employeeId,Long yearId);
  List<FacultyTransport> findByAcademicYearIdOrderByNameAsc(Long yearId);
+ List<FacultyTransport> findByAcademicYearIdAndBusIdInOrderByNameAsc(Long yearId, java.util.Collection<Long> busIds);
 }

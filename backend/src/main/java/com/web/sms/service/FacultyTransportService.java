@@ -11,7 +11,6 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
-@Transactional(readOnly=true)
 public class FacultyTransportService {
  @org.springframework.beans.factory.annotation.Autowired private TransportReadService reads;
  private final FacultyTransportRepository faculty; private final BusRepository buses;
@@ -27,14 +26,39 @@ public class FacultyTransportService {
  }
  private boolean allowed(UserPrincipal actor,Long bus,Long year){return visibleBusIds(actor,year(year)).contains(bus);}
  private void authorize(UserPrincipal actor,Long bus,Long year){if(!allowed(actor,bus,year))throw new ForbiddenException("Faculty records are restricted to your assigned bus and academic year");}
+ public record Overview(List<FacultyTransport> records, Map<String,Object> options) {}
+
+ public Overview overview(UserPrincipal actor, Long yearId) {
+  AcademicYear selected = year(yearId);
+  Set<Long> scope = readScope(actor, selected);
+  return new Overview(list(selected, scope), options(selected, scope));
+ }
+
+ private Set<Long> readScope(UserPrincipal actor, AcademicYear selected) {
+  return actor.getRole() == Role.ADMIN ? null : reads.facultyBusScope(actor.getId(), selected.getId(), selected.isActive());
+ }
+
  public Map<String,Object> options(UserPrincipal actor,Long yearId){
-  AcademicYear y=year(yearId);Set<Long> ids=visibleBusIds(actor,y);
-  var visible=reads.buses(y.getId(),false,null).stream().filter(b->ids.contains(b.getId())).toList();
+  AcademicYear selected = year(yearId);
+  return options(selected, readScope(actor, selected));
+ }
+
+ private Map<String,Object> options(AcademicYear y, Set<Long> ids) {
+  var visible=reads.buses(y.getId(),false,null).stream().filter(b->ids==null || ids.contains(b.getId())).toList();
   return Map.of("academicYearId",y.getId(),"editable",y.isActive(),"years",years.findAll(),
    "buses",visible.stream().map(b->Map.of("id",b.getId(),"busNumber",b.getBusNumber(),"students",b.getStudentCount(),"faculty",b.getFacultyCount(),"capacity",b.getTotalSeats()==null?0:b.getTotalSeats())).toList(),
-   "points",reads.boardingPoints(null,false).stream().filter(p->ids.contains(p.getBusId())).toList());
+   "points",reads.boardingPointsForBuses(ids));
  }
- public List<FacultyTransport> list(UserPrincipal actor,Long yearId){AcademicYear y=year(yearId);Set<Long> ids=visibleBusIds(actor,y);return faculty.findByAcademicYearIdOrderByNameAsc(y.getId()).stream().filter(f->ids.contains(f.getBusId())).toList();}
+ public List<FacultyTransport> list(UserPrincipal actor,Long yearId){
+  AcademicYear selected=year(yearId);
+  return list(selected, readScope(actor, selected));
+ }
+
+ private List<FacultyTransport> list(AcademicYear selected, Set<Long> scope) {
+  if (scope == null) return faculty.findByAcademicYearIdOrderByNameAsc(selected.getId());
+  if (scope.isEmpty()) return List.of();
+  return faculty.findByAcademicYearIdAndBusIdInOrderByNameAsc(selected.getId(), scope);
+ }
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public FacultyTransport save(UserPrincipal actor,Long id,Long yearId,FacultyTransportRequest req){
   AcademicYear y=year(yearId);if(!y.isActive())throw new BadRequestException("Historical faculty records are read-only; register a new allocation for the active year");
   FacultyTransport f=id==null?new FacultyTransport():faculty.findByIdForUpdate(id).orElseThrow(()->new ResourceNotFoundException("Faculty allocation not found"));

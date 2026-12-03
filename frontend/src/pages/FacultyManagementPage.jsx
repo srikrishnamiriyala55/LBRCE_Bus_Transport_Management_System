@@ -14,16 +14,32 @@ export default function FacultyManagementPage({role}){
  const [search,setSearch]=useState(''),[bus,setBus]=useState(''),[department,setDepartment]=useState(''),[status,setStatus]=useState('');
  const [form,setForm]=useState(empty),[editing,setEditing]=useState(null),[open,setOpen]=useState(false),[saving,setSaving]=useState(false),[revision,setRevision]=useState(0);
  const {addToast}=useToast();
- useEffect(()=>{let cancelled=false;setLoading(true);setError('');const params=year?{academicYearId:year}:{};
-  Promise.all([api.get(base,{params}),api.get(`${base}/options`,{params})]).then(([data,metadata])=>{if(cancelled)return;setRows(data.data);setOptions(metadata.data);if(!year)setYear(String(metadata.data.academicYearId));}).catch(e=>{if(!cancelled)setError(e.response?.data?.message||'Unable to load faculty transport records');}).finally(()=>{if(!cancelled)setLoading(false);});return()=>{cancelled=true;};
- },[base,year,revision]);
+ const selectedYear = year || String(options?.academicYearId ?? '');
+ useEffect(() => {
+  const controller = new AbortController();
+  setLoading(true);
+  setError('');
+  api.get(`${base}/overview`, {signal: controller.signal, params: {academicYearId: year || undefined}})
+   .then(({data}) => {
+    if (controller.signal.aborted) return;
+    setRows(data.records);
+    setOptions(data.options);
+   })
+   .catch(error => {
+    if (!controller.signal.aborted) setError(error.response?.data?.message || 'Unable to load faculty transport records');
+   })
+   .finally(() => {
+    if (!controller.signal.aborted) setLoading(false);
+   });
+  return () => controller.abort();
+ }, [base, year, revision]);
  const filtered=useMemo(()=>rows.filter(row=>(!bus||String(row.busId)===bus)&&(!department||row.department===department)&&(!status||row.status===status)&&(!search||Object.values(row).some(value=>value!=null&&String(value).toLowerCase().includes(search.toLowerCase())))),[rows,bus,department,status,search]);
  const edit=row=>{setEditing(row?.id??null);setForm(row?Object.fromEntries(Object.keys(empty).map(key=>[key,row[key]??''])):{...empty,busId:options?.buses[0]?.id??''});setOpen(true);};
- const save=async(event)=>{event.preventDefault();setSaving(true);try{const body={...form,busId:Number(form.busId),boardingPointId:Number(form.boardingPointId),dateOfBirth:form.dateOfBirth||null};await api[editing?'put':'post'](`${base}${editing?`/${editing}`:''}`,body,{params:{academicYearId:year}});addToast('Faculty details and bus capacity updated','success');setOpen(false);setRevision(n=>n+1);}catch(e){addToast(e.response?.data?.message||'Unable to save faculty record','error');}finally{setSaving(false);}};
+ const save=async(event)=>{event.preventDefault();setSaving(true);try{const body={...form,busId:Number(form.busId),boardingPointId:Number(form.boardingPointId),dateOfBirth:form.dateOfBirth||null};await api[editing?'put':'post'](`${base}${editing?`/${editing}`:''}`,body,{params:{academicYearId:selectedYear}});addToast('Faculty details and bus capacity updated','success');setOpen(false);setRevision(n=>n+1);}catch(e){addToast(e.response?.data?.message||'Unable to save faculty record','error');}finally{setSaving(false);}};
  const input=(key,label,type='text',required=true)=><label className="block text-sm font-medium" key={key}>{label}{required?' *':''}<input className="input-field mt-1" type={type} required={required} maxLength={key.toLowerCase().includes('contact')||key==='phoneNumber'?10:key==='address'?500:255} pattern={key==='phoneNumber'||key==='emergencyContact'?'[0-9]{10}':key==='employeeId'?'[A-Za-z0-9_-]{1,100}':undefined} value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/></label>;
  const columns=[{key:'employeeId',label:'Employee ID'},{key:'name',label:'Faculty Name'},{key:'department',label:'Department'},{key:'designation',label:'Designation'},{key:'email',label:'Email'},{key:'phoneNumber',label:'Phone'},{key:'busNumber',label:'Bus'},{key:'boardingPoint',label:'Boarding Point'},{key:'status',label:'Seat Status'},{key:'createdAt',label:'Registered',render:r=>new Date(r.createdAt).toLocaleDateString('en-IN')},{key:'actions',label:'Actions',render:r=>options?.editable?<button className="text-blue-700 hover:underline" onClick={()=>edit(r)}>Edit / Release seat</button>:<span>Historical record</span>}];
  return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-bold">Faculty Transport</h2><p className="text-sm text-gray-500">Each active faculty allocation occupies one bus seat for the selected academic year.</p></div><button className="btn-primary" disabled={loading||!options?.editable||!options?.buses.length} onClick={()=>edit(null)}>Register Faculty</button></div>
- <label className="block text-sm font-medium">Academic Year<select className="input-field mt-1 max-w-xs" value={year} onChange={e=>{setYear(e.target.value);setBus('');}}>{options?.years.map(y=><option key={y.id} value={y.id}>{y.yearName}{y.active?' (Active)':''}</option>)}</select></label>
+ <label className="block text-sm font-medium">Academic Year<select className="input-field mt-1 max-w-xs" value={selectedYear} onChange={e=>{setYear(e.target.value);setBus('');}}>{options?.years.map(y=><option key={y.id} value={y.id}>{y.yearName}{y.active?' (Active)':''}</option>)}</select></label>
  {loading?<LoadingSpinner message="Loading faculty and shared bus capacity..."/>:error?<div className="card" role="alert">{error}<button className="btn-secondary ml-3" onClick={()=>setRevision(n=>n+1)}>Retry</button></div>:<>
  {!options?.editable&&<p className="rounded bg-blue-50 p-3 text-sm">Historical faculty allocations are read-only. Register a new allocation in the active academic year for renewal.</p>}
  <div className="grid gap-3 md:grid-cols-3">{options?.buses.map(b=><div key={b.id} className="card"><h3 className="font-bold">{b.busNumber}</h3><p>{b.students+b.faculty} filled / {b.capacity} capacity</p><p className="text-sm text-gray-600">{b.students} students + {b.faculty} faculty · {Math.max(0,b.capacity-b.students-b.faculty)} vacant</p></div>)}</div>

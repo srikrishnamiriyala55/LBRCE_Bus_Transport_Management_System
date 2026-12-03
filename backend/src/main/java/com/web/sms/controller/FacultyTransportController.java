@@ -12,6 +12,11 @@ public class FacultyTransportController {
  public FacultyTransportController(FacultyTransportService s){service=s;}
  @GetMapping public Object list(@AuthenticationPrincipal UserPrincipal actor,@RequestParam(required=false) Long academicYearId){return service.list(actor,academicYearId);}
  @GetMapping("/options") public Object options(@AuthenticationPrincipal UserPrincipal actor,@RequestParam(required=false) Long academicYearId){return service.options(actor,academicYearId);}
+ @GetMapping("/overview")
+ public FacultyTransportService.Overview overview(@AuthenticationPrincipal UserPrincipal actor,
+                                                  @RequestParam(required=false) Long academicYearId) {
+  return service.overview(actor, academicYearId);
+ }
  @PostMapping public Object create(@AuthenticationPrincipal UserPrincipal actor,@RequestParam Long academicYearId,@Valid @RequestBody FacultyTransportRequest request){return service.save(actor,null,academicYearId,request);}
  @PutMapping("/{id}") public Object edit(@AuthenticationPrincipal UserPrincipal actor,@PathVariable Long id,@RequestParam Long academicYearId,@Valid @RequestBody FacultyTransportRequest request){return service.save(actor,id,academicYearId,request);}
 }

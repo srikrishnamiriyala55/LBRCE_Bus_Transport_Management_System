@@ -18,8 +18,14 @@ public class UserPrincipal implements UserDetails {
     private Role role;
     private String name;
     private String status;
+    private final String email;
 
     public UserPrincipal(Long id, String loginId, String password, Role role, String name, String status) {
+        this(id, loginId, password, role, name, status, null);
+    }
+
+    public UserPrincipal(Long id, String loginId, String password, Role role, String name, String status, String email) {
+        this.email = email;
         this.id = id;
         this.loginId = loginId;
         this.password = password;
@@ -79,5 +85,6 @@ public class UserPrincipal implements UserDetails {
     public String getLoginId() { return loginId; }
     public Role getRole() { return role; }
     public String getName() { return name; }
+    public String getEmail() { return email; }
     public String getStatus() { return status; }
 }

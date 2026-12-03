@@ -203,7 +203,9 @@ public class InchargeController {
     public com.web.sms.dto.response.BusResponse assignedBus() { return operations.bus(requireAssignedBus()); }
 
     @GetMapping("/profile")
-    public Map<String,Object> profile(){com.web.sms.entity.Incharge i=inchargeService.getInchargeById(getCurrentUser().getId());Map<String,Object> r=new LinkedHashMap<>();r.put("teacherId",i.getTeacherId());r.put("name",i.getName());r.put("email",i.getEmail());r.put("phoneNumber",i.getPhoneNumber());r.put("address",i.getAddress());r.put("department",i.getDepartment());r.put("designation",i.getDesignation());r.put("photoAvailable",i.getPhotoData()!=null&&i.getPhotoData().length>0);Bus b=getAssignedBus();r.put("assignedBus",b==null?null:b.getBusNumber());return r;}
+    public Map<String,Object> profile() {
+        return reads.inchargeProfile(getCurrentUser().getId());
+    }
     @GetMapping("/profile/photo") public ResponseEntity<byte[]> profilePhoto(){com.web.sms.entity.Incharge i=inchargeService.getInchargeById(getCurrentUser().getId());if(i.getPhotoData()==null||i.getPhotoData().length==0)throw new ResourceNotFoundException("Profile photo not found");return ResponseEntity.ok().contentType(MediaType.parseMediaType(i.getPhotoContentType()==null?MediaType.APPLICATION_OCTET_STREAM_VALUE:i.getPhotoContentType())).body(i.getPhotoData());}
 
     @GetMapping("/fees")

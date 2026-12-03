@@ -110,7 +110,12 @@ public class OtpService {
             OtpChallenge latest=transactions==null?prepared.challenge():repository.findForUpdate(prepared.email(),prepared.purpose()).orElseThrow();
             // A delayed provider response must never overwrite a newer challenge.
             if(latest.getSalt().equals(prepared.challenge().getSalt())){
-                latest.setDeliveryStatus(status);latest.setProviderMessageId(providerId);repository.save(latest);
+                latest.setDeliveryStatus(status);
+                latest.setProviderMessageId(providerId);
+                if ("SENT".equals(status)) {
+                    latest.setExpiresAt(LocalDateTime.now().plusMinutes(EXPIRY_MINUTES));
+                }
+                repository.save(latest);
             }
             return null;
         });

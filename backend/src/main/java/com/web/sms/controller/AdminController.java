@@ -329,8 +329,8 @@ public class AdminController {
     }
 
     @GetMapping("/incharges")
-    public List<Incharge> getIncharges() {
-        return inchargeService.getAllIncharges();
+    public List<Map<String,Object>> getIncharges() {
+        return reads.inchargeDirectory();
     }
 
     @PostMapping("/incharges")

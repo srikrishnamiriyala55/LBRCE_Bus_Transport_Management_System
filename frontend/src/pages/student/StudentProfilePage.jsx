@@ -8,27 +8,47 @@ const StudentProfilePage = () => {
   const [loading, setLoading] = useState(true);
   const [photoUrl, setPhotoUrl] = useState('');
   const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState(false);
   const [selectedYearId, setSelectedYearId] = useState('');
   const { addToast } = useToast();
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let photoObjectUrl;
 
-  const fetchProfile = async () => {
-    try {
-      const [res, historyResponse] = await Promise.all([api.get('/student/profile'), api.get('/student/history')]);
-      setProfile(res.data);
-      const years = historyResponse.data || [];
-      setHistory(years);
-      setSelectedYearId(String((years.find(year => year.active) || years[0])?.academicYearId || ''));
-      if (res.data.photoAvailable) { const photo = await api.get('/student/profile/photo', { responseType: 'blob' }); setPhotoUrl(URL.createObjectURL(photo.data)); }
-    } catch (err) {
-      addToast('Failed to load profile', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+    api.get('/student/profile', {signal})
+      .then(({data}) => {
+        if (signal.aborted) return;
+        setProfile(data);
+        if (data.photoAvailable) {
+          api.get('/student/profile/photo', {signal, responseType: 'blob'}).then(photo => {
+            if (signal.aborted) return;
+            photoObjectUrl = URL.createObjectURL(photo.data);
+            setPhotoUrl(photoObjectUrl);
+          }).catch(() => {});
+        }
+      })
+      .catch(() => { if (!signal.aborted) addToast('Failed to load profile', 'error'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+
+    api.get('/student/history', {signal})
+      .then(({data}) => {
+        if (signal.aborted) return;
+        const years = data || [];
+        setHistory(years);
+        setSelectedYearId(String((years.find(year => year.active) || years[0])?.academicYearId || ''));
+      })
+      .catch(() => { if (!signal.aborted) setHistoryError(true); })
+      .finally(() => { if (!signal.aborted) setHistoryLoading(false); });
+
+    return () => {
+      controller.abort();
+      if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
+    };
+  }, [addToast]);
+
   const downloadHistoricalPass=async(pass)=>{try{const response=await api.get(`/student/passes/${pass.id}/download`,{responseType:'blob'});const url=URL.createObjectURL(response.data);const link=document.createElement('a');link.href=url;link.download=`bus-pass-${pass.academicYear || 'history'}-${profile?.rollNumber || 'student'}.pdf`;link.click();URL.revokeObjectURL(url);}catch(error){addToast(error.response?.data?.message||'Unable to download historical pass','error');}};
 
   if (loading) return <LoadingSpinner />;
@@ -88,7 +108,7 @@ const StudentProfilePage = () => {
           </select>
         </label>
       </div>
-      {!selectedHistory ? <p className="rounded-lg bg-gray-50 p-6 text-center text-gray-500">No historical records are available.</p> : <>
+      {historyLoading ? <LoadingSpinner message="Loading history…" /> : historyError ? <p role="alert">Unable to load transportation history.</p> : !selectedHistory ? <p className="rounded-lg bg-gray-50 p-6 text-center text-gray-500">No historical records are available.</p> : <>
         <div className="grid gap-3 sm:grid-cols-3">
           <HistoryValue label="Department" value={selectedHistory.branch}/><HistoryValue label="Study Year" value={selectedHistory.year}/><HistoryValue label="Semester" value={selectedHistory.semester}/>
         </div>
