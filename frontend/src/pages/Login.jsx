@@ -326,7 +326,7 @@ const Login = () => {
           <div className={`rounded-md border px-3 py-2 text-center text-sm font-medium ${loginOtpTimer > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
             {isLoading ? 'Processing your request…' : loginOtpTimer > 0 ? <>OTP expires in <span className="font-mono text-base">{formatTimer(loginOtpTimer)}</span></> : 'OTP expired. Request a new OTP.'}
           </div>
-          <input required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" className="input-field" placeholder="Enter 6-digit OTP" value={loginOtp} onChange={e=>setLoginOtp(e.target.value.replace(/\D/g,''))}/>
+          <input autoFocus required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" className="input-field" placeholder="Enter 6-digit OTP" value={loginOtp} onChange={e=>setLoginOtp(e.target.value.replace(/\D/g,''))}/>
           <button type="submit" disabled={isLoading || loginOtp.length !== 6 || loginOtpTimer === 0} className="w-full btn-primary py-3 disabled:cursor-not-allowed disabled:opacity-60">{isLoading?'Verifying...':'Verify and Sign In'}</button>
           <button type="button" disabled={isLoading} onClick={resendLoginOtp} className="w-full text-sm text-blue-700 hover:text-blue-900 disabled:opacity-50">Resend OTP</button>
           <button type="button" disabled={isLoading} className="w-full text-sm text-blue-700" onClick={()=>{loginDeadline.current=0;setLoginChallenge(null);setLoginOtp('');setLoginOtpTimer(0);setError('');setSuccess('');}}>Back to sign in</button>
@@ -415,6 +415,7 @@ const Login = () => {
                   <input
                     inputMode="numeric"
                     maxLength="6"
+                    autoFocus
                     value={registrationOtp}
                     onChange={e => setRegistrationOtp(e.target.value.replace(/\D/g, ''))}
                     className="input-field"
