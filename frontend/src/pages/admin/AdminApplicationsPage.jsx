@@ -1,3 +1,5 @@
+import StudyFilters from '../../components/common/StudyFilters';
+import SearchField from '../../components/common/SearchField';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Eye, Edit2, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
@@ -34,6 +36,8 @@ export default function AdminApplicationsPage() {
   const [loading, setLoading] = useState(true);
   // Initialize status from URL search params (e.g. ?status=PENDING from dashboard click)
   const [status, setStatus] = useState(() => searchParams.get('status') || '');
+  const [branch, setBranch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState(false);
   const [current, setCurrent] = useState(null);
@@ -108,7 +112,8 @@ export default function AdminApplicationsPage() {
     try {
       const response = await api.get('/admin/applications', {
           signal,
-          params: { search: debouncedSearch.trim() || undefined, status: status || undefined, academicYearId: academicYearId || undefined },
+          params: { search: debouncedSearch.trim() || undefined, status: status || undefined,
+            academicYearId: academicYearId || undefined, branch: branch || undefined, studyYear: studyYear || undefined },
         });
       if (signal?.aborted || version !== requestVersion.current) return;
       const data = response.data;
@@ -121,7 +126,7 @@ export default function AdminApplicationsPage() {
       addToast(error?.response?.data?.message || 'Failed to load applications', 'error');
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [status, debouncedSearch, academicYearId, addToast]);
+  }, [status, debouncedSearch, academicYearId, branch, studyYear, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
@@ -175,9 +180,13 @@ export default function AdminApplicationsPage() {
 
   const saveEdit = async (event) => {
     event.preventDefault();
+    if (!form.remarks.trim()) {
+      addToast('Remarks are required', 'error');
+      return;
+    }
     try {
       await api.put(`/admin/applications/${editing.id}`, {
-        busId: Number(form.busId), boardingPointId: Number(form.boardingPointId), remarks: form.remarks,
+        busId: Number(form.busId), boardingPointId: Number(form.boardingPointId), remarks: form.remarks.trim(),
       });
       addToast('Application updated', 'success');
       setEditing(null);
@@ -277,13 +286,9 @@ export default function AdminApplicationsPage() {
       </div>
 
       <div className="card">
-        <div className="mb-4">
-          <input
-            className="input-field"
-            value={search}
-            onChange={handleSearchChange}
-            placeholder="Search student, roll number, bus, boarding point, year or status"
-          />
+        <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <SearchField value={search} onChange={handleSearchChange} placeholder="Search by student, roll number, bus or stop…" />
+          <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
         </div>
         <DataTable columns={columns} data={rows} loading={loading} searchable={false} />
         <p className="mt-3 text-xs text-gray-500">
@@ -311,7 +316,36 @@ export default function AdminApplicationsPage() {
     />
 
     <Modal isOpen={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Bus Application">
-      <form onSubmit={saveEdit} className="space-y-4"><label className="block text-sm font-medium">Bus *<select required className="input-field mt-1" value={form.busId} onChange={(event) => changeBus(event.target.value)}><option value="">Select bus</option>{buses.filter((bus) => bus.status === 'ACTIVE').map((bus) => <option key={bus.id} value={bus.id}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label><label className="block text-sm font-medium">Boarding Point *<select required className="input-field mt-1" value={form.boardingPointId} onChange={(event) => setForm({ ...form, boardingPointId: event.target.value })}><option value="">Select point</option>{points.map((point) => <option key={point.id} value={point.id}>{point.stationName} — ₹{point.feeAmount}</option>)}</select></label><label className="block text-sm font-medium">Remarks<textarea maxLength="500" className="input-field mt-1" value={form.remarks} onChange={(event) => setForm({ ...form, remarks: event.target.value })} /></label><div className="flex justify-end gap-3"><button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button><button className="btn-primary">Save Changes</button></div></form>
+      <form onSubmit={saveEdit} className="space-y-4">
+        <label className="block text-sm font-medium">
+          Bus *
+          <select required className="input-field mt-1" value={form.busId} onChange={event => changeBus(event.target.value)}>
+            <option value="">Select bus</option>
+            {buses.filter(bus => bus.status === 'ACTIVE').map(bus => (
+              <option key={bus.id} value={bus.id}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">
+          Boarding Point *
+          <select required className="input-field mt-1" value={form.boardingPointId}
+            onChange={event => setForm({ ...form, boardingPointId: event.target.value })}>
+            <option value="">Select point</option>
+            {points.map(point => (
+              <option key={point.id} value={point.id}>{point.stationName} — ₹{point.feeAmount}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">
+          Remarks *
+          <textarea required maxLength={500} className="input-field mt-1" value={form.remarks}
+            onChange={event => setForm({ ...form, remarks: event.target.value })} />
+        </label>
+        <div className="flex justify-end gap-3">
+          <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          <button type="submit" className="btn-primary">Save Changes</button>
+        </div>
+      </form>
     </Modal>
   </>;
 }

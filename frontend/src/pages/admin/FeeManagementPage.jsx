@@ -1,3 +1,5 @@
+import StudyFilters from '../../components/common/StudyFilters';
+import SearchField from '../../components/common/SearchField';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
@@ -17,6 +19,8 @@ const FeeManagementPage = () => {
   const [onlineFee, setOnlineFee] = useState(null);
   const [onlineAmount, setOnlineAmount] = useState('');
   const [onlineProcessing, setOnlineProcessing] = useState(false);
+  const [branch, setBranch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [academicYears, setAcademicYears] = useState([]);
@@ -56,6 +60,8 @@ const FeeManagementPage = () => {
     setLoading(true);
     try {
       const params = { unpaged: true };
+      if (branch) params.branch = branch;
+      if (studyYear) params.studyYear = studyYear;
       if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
       if (academicYearId) params.academicYearId = academicYearId;
       const res = await api.get('/admin/fees', { signal, params });
@@ -69,7 +75,7 @@ const FeeManagementPage = () => {
       addToast('Failed to load fees records', 'error');
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [debouncedSearch, academicYearId, addToast]);
+  }, [debouncedSearch, academicYearId, branch, studyYear, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
@@ -199,12 +205,10 @@ const FeeManagementPage = () => {
 
       <div className="card">
         <div className="mb-4">
-          <div className="grid gap-3 sm:grid-cols-2"><input
-            className="input-field"
-            value={search}
-            onChange={handleSearchChange}
-            placeholder="Search student name, roll number, academic year or status..."
-          /><select className="input-field" value={academicYearId} onChange={(e)=>setAcademicYearId(e.target.value)}><option value="">All academic years</option>{academicYears.map((year)=><option key={year.id} value={year.id}>{year.yearName}{year.active?' (Active)':''}</option>)}</select></div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SearchField value={search} onChange={handleSearchChange} placeholder="Search by student, roll number or fee status…" />
+            <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
+            <select className="input-field" aria-label="Filter by academic year" value={academicYearId} onChange={(e)=>setAcademicYearId(e.target.value)}><option value="">All academic years</option>{academicYears.map((year)=><option key={year.id} value={year.id}>{year.yearName}{year.active?' (Active)':''}</option>)}</select></div>
         </div>
         <DataTable columns={columns} data={fees} loading={loading} searchable={false} />
       </div>

@@ -50,7 +50,7 @@ const AuditLogsPage = () => {
       </div>
 
       <div className="card">
-        <DataTable columns={columns} data={logs} loading={loading} searchable={false} />
+        <DataTable columns={columns} data={logs} loading={loading} searchable searchPlaceholder="Search by actor, action or record…" />
       </div>
     </div>
   );

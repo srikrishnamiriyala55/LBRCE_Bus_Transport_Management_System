@@ -81,7 +81,7 @@ const AcademicYearPage = () => {
       </div>
 
       <div className="card">
-        <DataTable columns={columns} data={years} loading={loading} />
+        <DataTable columns={columns} data={years} loading={loading} searchable searchPlaceholder="Search by academic year…" />
       </div>
 
       <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Create New Academic Year">

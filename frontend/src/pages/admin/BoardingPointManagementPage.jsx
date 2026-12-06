@@ -42,9 +42,19 @@ export default function BoardingPointManagementPage() {
     if (!manageBusId && buses.length) setManageBusId(String(buses[0].id));
   }, [buses, manageBusId]);
 
+  const stopOptions = useMemo(() => {
+    const names = new Map();
+    for (const point of points) {
+      if (filters.busNumber && point.busNumber !== filters.busNumber) continue;
+      const name = point.stationName?.trim();
+      if (name) names.set(name.toLowerCase(), name);
+    }
+    return [...names].sort(([, left], [, right]) => left.localeCompare(right));
+  }, [points, filters.busNumber]);
+
   const filteredPoints = useMemo(() => points.filter(point => {
     const busMatch = !filters.busNumber || point.busNumber === filters.busNumber;
-    const pointMatch = !filters.stationName || point.stationName?.toLowerCase().includes(filters.stationName.toLowerCase());
+    const pointMatch = !filters.stationName || point.stationName?.trim().toLowerCase() === filters.stationName;
     const statusMatch = !filters.status || point.status === filters.status;
     return busMatch && pointMatch && statusMatch;
   }), [points, filters]);
@@ -211,8 +221,8 @@ export default function BoardingPointManagementPage() {
 
     <div className="card space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <label className="text-sm font-medium text-gray-700">Bus / Route<select className="input-field mt-1" value={filters.busNumber} onChange={e => setFilters({...filters,busNumber:e.target.value})}><option value="">All buses and routes</option>{buses.map(bus => <option key={bus.id} value={bus.busNumber}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label>
-        <label className="text-sm font-medium text-gray-700">Boarding Point<input className="input-field mt-1" placeholder="Search point" value={filters.stationName} onChange={e => setFilters({...filters,stationName:e.target.value})}/></label>
+        <label className="text-sm font-medium text-gray-700">Bus / Route<select className="input-field mt-1" value={filters.busNumber} onChange={e => setFilters({...filters,busNumber:e.target.value,stationName:''})}><option value="">All buses and routes</option>{buses.map(bus => <option key={bus.id} value={bus.busNumber}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label>
+        <label className="text-sm font-medium text-gray-700">Boarding Point<select className="input-field mt-1" value={filters.stationName} onChange={e => setFilters({...filters,stationName:e.target.value})}><option value="">All boarding points</option>{stopOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         <label className="text-sm font-medium text-gray-700">Status<select className="input-field mt-1" value={filters.status} onChange={e => setFilters({...filters,status:e.target.value})}><option value="">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option><option value="RETIRED">Retired</option></select></label>
         <div className="flex items-end gap-2"><div className="flex-1 rounded-lg bg-blue-50 px-3 py-2.5 text-sm text-blue-800"><Filter size={15} className="inline mr-2"/>{filteredPoints.length} of {points.length} points</div><button onClick={() => setFilters(emptyFilters)} className="btn-secondary" title="Clear filters"><X size={17}/></button></div>
       </div>

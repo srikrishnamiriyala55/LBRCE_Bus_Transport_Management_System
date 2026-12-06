@@ -1,3 +1,5 @@
+import StudyFilters from '../../components/common/StudyFilters';
+import SearchField from '../../components/common/SearchField';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
@@ -5,7 +7,7 @@ import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import PassViewerModal from '../../components/passes/PassViewerModal';
 import { useToast } from '../../components/common/Toast';
-import { Download, FileSpreadsheet, RefreshCw, Search } from 'lucide-react';
+import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
 import { formatINR } from '../../utils/currency';
 import { downloadPaymentsCsv, downloadPaymentsPdf } from '../../utils/paymentRecordsExport';
 
@@ -20,6 +22,8 @@ export default function AdminDataPage({ type }) {
   const [rows, setRows] = useState([]), [total, setTotal] = useState(0), [loading, setLoading] = useState(true);
   const [selectedPass, setSelectedPass] = useState(null), [photoUrl, setPhotoUrl] = useState(''), [downloading, setDownloading] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [branch, setBranch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
   const [search, setSearch] = useState(''), [appliedSearch, setAppliedSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0), [lastUpdated, setLastUpdated] = useState(null);
   const [approvingTransfer, setApprovingTransfer] = useState(null);
@@ -56,7 +60,7 @@ export default function AdminDataPage({ type }) {
     const requiresYears = ['passes', 'transfers', 'payments'].includes(type);
     if (requiresYears && !yearsLoaded) return;
 
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams({ unpaged: 'true' });
     if (type === 'passes' && appliedSearch) params.set('search', appliedSearch);
@@ -67,24 +71,31 @@ export default function AdminDataPage({ type }) {
       if (paymentFilters.status) params.set('status', paymentFilters.status);
       if (paymentFilters.mode) params.set('mode', paymentFilters.mode);
     }
-    params.set('_ts', String(Date.now()));
-    api.get(`/admin/${type}?${params}`, { headers: { 'Cache-Control': 'no-cache' } }).then((r) => {
-      if (!active) return;
+    if (type === 'passes' || type === 'transfers') {
+      if (branch) params.set('branch', branch);
+      if (studyYear) params.set('studyYear', studyYear);
+    }
+    api.get(`/admin/${type}?${params}`, { signal: controller.signal }).then((r) => {
+      if (controller.signal.aborted) return;
       const list = Array.isArray(r.data) ? r.data : (r.data?.content || []);
       setRows(list);
       setTotal(Array.isArray(r.data) ? r.data.length : (r.data?.totalElements ?? list.length));
       setLastUpdated(new Date());
       setLoading(false);
     }).catch((e) => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       addToast(e.response?.data?.message || `Failed to load ${type}`, 'error');
+      setRows([]);
+      setTotal(0);
       setLoading(false);
     });
-    return () => { active = false; };
-  }, [type, appliedSearch, refreshKey, academicYearId, yearsLoaded, paymentFilters]);
+    return () => controller.abort();
+  }, [type, appliedSearch, refreshKey, academicYearId, yearsLoaded, paymentFilters, branch, studyYear, addToast]);
 
   useEffect(() => {
     setSearch('');
+    setBranch('');
+    setStudyYear('');
     setAppliedSearch('');
     setInlineSearch('');
     setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' });
@@ -228,10 +239,7 @@ export default function AdminDataPage({ type }) {
         {/* Search + status filter for transfers */}
         {type === 'transfers' && (
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="relative sm:col-span-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} aria-hidden="true" />
-              <input type="text" className="input-field pl-9" placeholder="Search student, roll number, bus or reason..." value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search transfers" />
-            </div>
+            <SearchField className="sm:col-span-2" placeholder="Search by student, roll number, bus or reason…" value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search transfers" />
             <select className="input-field" value={transferStatusFilter} onChange={(e) => { setTransferStatusFilter(e.target.value); if (e.target.value) setSearchParams({ status: e.target.value }); else setSearchParams({}); }} aria-label="Filter by transfer status">
               <option value="">All Statuses</option>
               <option value="TRANSFER_REQUESTED">Transfer Requested</option>
@@ -246,12 +254,12 @@ export default function AdminDataPage({ type }) {
         )}
 
         {(type === 'passes' || type === 'transfers' || type === 'payments') && (
-          <div className="mb-4">
-            <label className="block text-xs font-medium text-gray-600 mb-1">Academic year</label>
-            <select className="input-field max-w-sm" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <select className="input-field" aria-label="Filter by academic year" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
               <option value="">All academic years</option>
               {academicYears.map((year) => <option key={year.id} value={year.id}>{year.yearName}{year.active ? ' (Active)' : ''}</option>)}
             </select>
+            {(type === 'passes' || type === 'transfers') && <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />}
           </div>
         )}
 
@@ -265,10 +273,7 @@ export default function AdminDataPage({ type }) {
               <label className="text-xs font-medium text-gray-600">Payment mode<select className="input-field mt-1" value={paymentFilters.mode} onChange={(e) => setPaymentFilters((current) => ({ ...current, mode: e.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select></label>
             </div>
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} aria-hidden="true" />
-                <input type="text" className="input-field pl-9" placeholder="Search all displayed fields: student, roll number, IDs, mode or status..." value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search payments" />
-              </div>
+              <SearchField className="flex-1" placeholder="Search by student, roll number, transaction ID, mode or status…" value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search payments" />
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-secondary" onClick={() => { setInlineSearch(''); setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' }); }}>Clear filters</button>
                 <button type="button" className="btn-secondary inline-flex items-center gap-2" disabled={!filteredRows.length || exportingPayments} onClick={() => exportPayments('csv')}><FileSpreadsheet size={16}/> Download Excel</button>
@@ -280,16 +285,13 @@ export default function AdminDataPage({ type }) {
 
         {/* Search for notifications */}
         {type === 'notifications' && (
-          <div className="mb-4 relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} aria-hidden="true" />
-            <input type="text" className="input-field pl-9" placeholder="Search by title, recipient or message..." value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search notifications" />
-          </div>
+          <SearchField className="mb-4" placeholder="Search by title, recipient or message…" value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search notifications" />
         )}
 
         {/* Server-side search for passes */}
         {type === 'passes' && (
           <form className="mb-5 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); setAppliedSearch(search.trim()); }}>
-            <input className="input-field sm:max-w-md" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search pass ID, student, roll number or bus" aria-label="Search bus passes" />
+            <SearchField className="sm:w-96" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by pass ID, student, roll number or bus…" aria-label="Search bus passes" />
             <button className="btn-primary" type="submit">Search</button>
             {appliedSearch && <button className="btn-secondary" type="button" onClick={() => { setSearch(''); setAppliedSearch(''); }}>Clear</button>}
           </form>

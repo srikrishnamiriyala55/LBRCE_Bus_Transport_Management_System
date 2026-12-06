@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const payload = btoa(JSON.stringify({ exp: 2147483647, purpose: 'ACCESS' }));
+    localStorage.setItem('token', 'e30.' + payload + '.test');
+    localStorage.setItem('user', JSON.stringify({ role: 'ADMIN', name: 'Test Admin' }));
+  });
+});
+
+test('capacity totals have their own page and faculty still opens the add form', async ({ page }) => {
+  const bus = { id: 1, busNumber: 'J1', status: 'ACTIVE', totalSeats: 45, studentCount: 20, facultyCount: 2, availableSeats: 23 };
+  await page.route('**/api/admin/buses*', route => {
+    const year = new URL(route.request().url()).searchParams.get('academicYearId');
+    return route.fulfill({ json: [year === '2' ? { ...bus, studentCount: 7, availableSeats: 36 } : bus] });
+  });
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [
+    { id: 1, yearName: '2026-27', active: true }, { id: 2, yearName: '2025-26', active: false },
+  ] }));
+  await page.route('**/api/admin/faculty/overview', route => route.fulfill({ json: {
+    records: [],
+    options: { academicYearId: 1, editable: true, years: [{ id: 1, yearName: '2026-27', active: true }],
+      buses: [{ id: 1, busNumber: 'J1', capacity: 45, students: 20, faculty: 2 }], points: [] },
+  } }));
+  await page.goto('/admin/faculty');
+  await expect(page.getByText('filled /', { exact: false })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add Faculty' }).click();
+  await expect(page.getByText('Register Faculty Transport', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Bus *', exact: true })).toHaveValue('1');
+  await page.goto('/admin/bus-capacity');
+  await expect(page.getByRole('heading', { name: 'Bus Capacity' })).toBeVisible();
+  await expect(page.locator('dl')).toContainText('Total Vacancy23');
+  await expect(page.getByRole('row', { name: /J1.*45.*20.*2.*23/ })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Academic Year' }).selectOption('2');
+  await expect(page.getByRole('row', { name: /J1.*45.*7.*2.*36/ })).toBeVisible();
+});
+
+test('boarding point options follow the selected bus', async ({ page }) => {
+  await page.route('**/api/admin/buses', route => route.fulfill({ json: [
+    { id: 1, busNumber: 'J1', startingPoint: 'Guntur', endingPoint: 'LBRCE' },
+    { id: 2, busNumber: 'J2', startingPoint: 'Vijayawada', endingPoint: 'LBRCE' },
+  ] }));
+  await page.route('**/api/admin/boarding-points', route => route.fulfill({ json: [
+    { id: 1, busId: 1, busNumber: 'J1', stationName: 'Guntur', status: 'ACTIVE' },
+    { id: 2, busId: 2, busNumber: 'J2', stationName: 'Vijayawada', status: 'ACTIVE' },
+  ] }));
+  await page.goto('/admin/boarding-points');
+  const stop = page.getByRole('combobox', { name: 'Boarding Point', exact: true });
+  await stop.selectOption('vijayawada');
+  await expect(page.getByRole('region', { name: 'J1 route' })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Bus / Route', exact: true }).selectOption('J1');
+  await expect(stop).toHaveValue('');
+  await expect(stop.getByRole('option', { name: 'Vijayawada', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'J1 route' })).toBeVisible();
+});
+
+test('admin can view and save edits to in-charge details', async ({ page }) => {
+  const incharge = {
+    id: 1, teacherId: 'TCH001', name: 'Test Incharge', email: 'incharge@example.com', address: 'Mylavaram',
+    phoneNumber: '9876543210', department: 'CSE', designation: 'Assistant Professor', status: 'ACTIVE',
+  };
+  await page.route('**/api/admin/incharges', route => route.fulfill({ json: [incharge] }));
+  await page.route('**/api/admin/incharges/1/photo', route => route.fulfill({ status: 404 }));
+  await page.route('**/api/admin/incharges/1', route => {
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toMatchObject({ name: 'Updated Incharge', teacherId: 'TCH001' });
+    return route.fulfill({ json: { ...incharge, name: 'Updated Incharge' } });
+  });
+  await page.goto('/admin/incharges');
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await expect(page.getByText('In-Charge Details', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const name = page.getByPlaceholder('Full Name', { exact: true });
+  await expect(name).toHaveValue('Test Incharge');
+  await name.fill('Updated Incharge');
+  await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(page.getByText('Incharge updated successfully')).toBeVisible();
+});
+
+for (const section of ['students', 'applications', 'fees', 'passes', 'transfers']) {
+  test(`${section} sends department and study year with the academic year`, async ({ page }) => {
+    await page.route('**/api/admin/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/academic-years')) return route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] });
+      return route.fulfill({ json: pathname.endsWith('/summary') ? {} : [] });
+    });
+    await page.goto('/admin/' + section);
+    if (section !== 'students') await page.getByRole('combobox', { name: 'Filter by department' }).selectOption('MBA');
+    const response = page.waitForResponse(response => {
+      const { pathname, searchParams } = new URL(response.url());
+      return pathname === '/api/admin/' + section
+        && searchParams.get('academicYearId') === '1'
+        && searchParams.get('studyYear') === '2'
+        && (section === 'students' || searchParams.get('branch') === 'MBA');
+    });
+    await page.getByRole('combobox', { name: 'Filter by study year' }).selectOption('2');
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole('searchbox')).toBeVisible();
+  });
+}

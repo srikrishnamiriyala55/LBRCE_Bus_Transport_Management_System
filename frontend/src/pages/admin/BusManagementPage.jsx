@@ -1,5 +1,6 @@
+import SearchField from '../../components/common/SearchField';
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Edit2, Trash2, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2 } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import Modal from '../../components/common/Modal';
@@ -213,17 +214,11 @@ const BusManagementPage = () => {
 
       <div className="card">
         <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} aria-hidden="true" />
-            <input
-              type="text"
-              className="input-field pl-9"
-              placeholder="Search bus number, route or in-charge..."
+          <SearchField className="sm:col-span-2" placeholder="Search bus number, route or in-charge..."
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               aria-label="Search buses"
             />
-          </div>
           <select
             className="input-field"
             value={statusFilter}

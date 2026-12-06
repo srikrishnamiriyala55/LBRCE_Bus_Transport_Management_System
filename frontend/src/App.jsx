@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+const BusCapacityPage = lazy(() => import('./pages/admin/BusCapacityPage'));
 const FacultyManagementPage = lazy(() => import('./pages/FacultyManagementPage'));
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -90,6 +91,7 @@ function App() {
           <Route path="incharges" element={<InchargeManagementPage />} />
           <Route path="students" element={<StudentManagementPage />} />
           <Route path="faculty" element={<FacultyManagementPage role="admin" />} />
+          <Route path="bus-capacity" element={<BusCapacityPage />} />
           <Route path="applications" element={<AdminApplicationsPage />} />
           <Route path="fees" element={<FeeManagementPage />} />
           <Route path="academic-years" element={<AcademicYearPage />} />

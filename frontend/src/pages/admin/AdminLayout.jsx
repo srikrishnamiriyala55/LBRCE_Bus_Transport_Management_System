@@ -7,6 +7,7 @@ const AdminLayout = () => {
   const menuItems = [
     { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/buses', label: 'Buses', icon: Bus },
+    { path: '/bus-capacity', label: 'Bus Capacity', icon: BarChart3 },
     { path: '/boarding-points', label: 'Boarding Points & Fees', icon: MapPin },
     { path: '/incharges', label: 'Incharges', icon: UserCheck },
     { path: '/students', label: 'Students', icon: Users },

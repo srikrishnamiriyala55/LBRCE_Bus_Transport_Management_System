@@ -150,6 +150,49 @@ class TransportScaleIntegrationTest {
         }
         assertEquals(403, get("/api/admin/faculty/overview", teacher).statusCode());
     }
+    @Test void adminAcademicFiltersCombineAndApplicationEditRequiresRemarks() throws Exception {
+        String admin = tokens.generateToken(new com.web.sms.security.UserPrincipal(
+                1L, "auditadmin", "", com.web.sms.enums.Role.ADMIN, "Audit Admin", "ACTIVE"));
+        for (String section : List.of("students", "applications", "fees", "passes")) {
+            var matching = get("/api/admin/" + section + "?academicYearId=1&branch=MBA&studyYear=2", admin);
+            assertEquals(200, matching.statusCode(), section);
+            assertFalse(mapper.readTree(matching.body()).isEmpty(), section);
+            var excluded = get("/api/admin/" + section + "?academicYearId=1&branch=MBA&studyYear=4", admin);
+            assertEquals(200, excluded.statusCode(), section);
+            assertTrue(mapper.readTree(excluded.body()).isEmpty(), section);
+        }
+
+        long transfer = insert("""
+                insert into transfer_request (created_at, requested_at, updated_at, status, academic_year_id,
+                    current_bus_id, requested_boarding_point_id, requested_bus_id, student_id)
+                values (now(), now(), now(), 'CANCELLED', 1, 1, 2, 2, 3)
+                """);
+        try {
+            String endpoint = "/api/admin/transfers?academicYearId=1&status=CANCELLED&branch=MBA&studyYear=";
+            var matching = get(endpoint + "2", admin);
+            var excluded = get(endpoint + "4", admin);
+            assertEquals(200, matching.statusCode());
+            assertEquals(200, excluded.statusCode());
+            assertTrue(mapper.readTree(matching.body()).valueStream().anyMatch(row -> row.path("id").asLong() == transfer));
+            assertTrue(mapper.readTree(excluded.body()).valueStream().noneMatch(row -> row.path("id").asLong() == transfer));
+        } finally {
+            jdbc.update("delete from transfer_request where id = ?", transfer);
+        }
+
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                    "http://127.0.0.1:" + port + "/api/admin/applications/1"))
+                    .header("Authorization", "Bearer " + admin)
+                    .header("Content-Type", "application/json")
+                    .PUT(java.net.http.HttpRequest.BodyPublishers.ofString("""
+                            {"busId":1,"boardingPointId":1,"remarks":"   "}
+                            """)).build();
+            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, response.statusCode());
+            assertTrue(response.body().contains("Remarks are required"));
+        }
+    }
+
     private java.net.http.HttpResponse<String> get(String path,String token)throws Exception{
         long start=System.nanoTime();
         try(var client=java.net.http.HttpClient.newHttpClient()){

@@ -1,18 +1,20 @@
+import StudyFilters from '../../components/common/StudyFilters';
+import SearchField from '../../components/common/SearchField';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Edit2, Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { Edit2, Eye, Plus, Trash2 } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import StudentFormModal, { emptyStudentForm, studentFormFromProfile } from '../../components/students/StudentFormModal';
 import StudentDetailModal from '../../components/students/StudentDetailModal';
 import { useToast } from '../../components/common/Toast';
-import { DEPARTMENTS } from '../../utils/academicOptions';
 
 export default function StudentManagementPage() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
   const [branch, setBranch] = useState('');
   const [academicYears, setAcademicYears] = useState([]);
   const [academicYearId, setAcademicYearId] = useState('');
@@ -60,6 +62,7 @@ export default function StudentManagementPage() {
         params: {
           search: debouncedSearch.trim() || undefined,
           branch: branch || undefined,
+          studyYear: studyYear || undefined,
           academicYearId: academicYearId || undefined
         }
       });
@@ -75,7 +78,7 @@ export default function StudentManagementPage() {
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [debouncedSearch, branch, academicYearId, addToast]);
+  }, [debouncedSearch, branch, studyYear, academicYearId, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
@@ -199,21 +202,10 @@ export default function StudentManagementPage() {
       </div>
 
       <div className="card space-y-4">
-        <div className="flex flex-wrap gap-3">
-          <div className="relative min-w-[240px] flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input
-              className="input-field !pl-10"
-              placeholder="Search roll, name, email, phone, department, year, semester or status"
-              value={search}
-              onChange={handleSearchChange}
-            />
-          </div>
-          <select className="input-field sm:w-48" value={branch} onChange={(e) => setBranch(e.target.value)}>
-            <option value="">All departments</option>
-            {DEPARTMENTS.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-          <select className="input-field sm:w-48" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <SearchField value={search} onChange={handleSearchChange} placeholder="Search by roll number, name, email or phone…" />
+          <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
+          <select className="input-field" aria-label="Filter by academic year" value={academicYearId} onChange={(e) => setAcademicYearId(e.target.value)}>
             <option value="">All academic years</option>
             {academicYears.map((year) => <option key={year.id} value={year.id}>{year.yearName}{year.active ? ' (Active)' : ''}</option>)}
           </select>

@@ -186,8 +186,8 @@ public class AdminController {
     }
 
     @GetMapping("/buses")
-    public List<BusResponse> getBuses() {
-        return reads.buses(reads.activeYearId(),false,null);
+    public List<BusResponse> getBuses(@RequestParam(required = false) Long academicYearId) {
+        return reads.buses(academicYearId == null ? reads.activeYearId() : academicYearId, false, null);
     }
 
     @PostMapping("/buses")
@@ -348,8 +348,8 @@ public class AdminController {
     @GetMapping({"/students", "/students/all"})
     public List<StudentProfileResponse> getStudents(@RequestParam(required = false) String search,
                                                     @RequestParam(required = false) String branch,
-                                                    @RequestParam(required = false) Long academicYearId) {
-        Long selected=academicYearId!=null?academicYearId:reads.activeYearId(); return reads.students(search,branch,selected);
+                                                    @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) Integer studyYear) {
+        Long selected=academicYearId!=null?academicYearId:reads.activeYearId(); return reads.students(search,branch,selected,studyYear);
     }
 
     @PostMapping(value="/students",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -393,8 +393,8 @@ public class AdminController {
     @GetMapping({"/applications", "/applications/all"})
     public List<ApplicationResponse> getApplications(@RequestParam(required = false) String search,
                                                      @RequestParam(required = false) ApplicationStatus status,
-                                                     @RequestParam(required = false) Long academicYearId) {
-        return reads.applications(academicYearId,null,null,status==null?null:status.name(),search);
+                                                     @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) String branch, @RequestParam(required=false) Integer studyYear) {
+        return reads.applications(academicYearId,null,null,status==null?null:status.name(),search,branch,studyYear);
     }
 
     private String safe(String value) { return value == null ? "" : value; }
@@ -436,8 +436,8 @@ public class AdminController {
     }
 
     @GetMapping({"/fees", "/fees/all"})
-    public List<FeeResponse> getFees(@RequestParam(required = false) String search, @RequestParam(required = false) Long academicYearId) {
-        return reads.fees(academicYearId,null,null,search);
+    public List<FeeResponse> getFees(@RequestParam(required = false) String search, @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) String branch, @RequestParam(required=false) Integer studyYear) {
+        return reads.fees(academicYearId,null,null,search,branch,studyYear);
     }
 
     @PostMapping("/fees/{id}/manual-payment")
@@ -463,9 +463,9 @@ public class AdminController {
     }
 
     @GetMapping({"/transfers", "/transfers/all"})
-    public List<TransferResponse> getTransfers(@RequestParam(required = false) String status, @RequestParam(required = false) Long academicYearId) {
+    public List<TransferResponse> getTransfers(@RequestParam(required = false) String status, @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) String branch, @RequestParam(required=false) Integer studyYear) {
         if(status!=null&&!status.isBlank()){try{TransferStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));}catch(IllegalArgumentException e){throw new BadRequestException("Invalid transfer status");}}
-        return reads.transfers(academicYearId,null,null,status==null||status.isBlank()?null:status.trim().toUpperCase(java.util.Locale.ROOT));
+        return reads.transfers(academicYearId,null,null,status==null||status.isBlank()?null:status.trim().toUpperCase(java.util.Locale.ROOT),branch,studyYear);
     }
     @GetMapping("/transfers/summary") public Map<String, Long> transferSummary(){Map<String,Long> summary=new LinkedHashMap<>();summary.put("total",transferRepo.count());summary.put("accepted",transferRepo.countByStatus(TransferStatus.TRANSFER_COMPLETED));summary.put("rejected",transferRepo.countByStatus(TransferStatus.OLD_INCHARGE_REJECTED)+transferRepo.countByStatus(TransferStatus.NEW_INCHARGE_REJECTED));return summary;}
     @PostMapping("/transfers/{id}/approve") public TransferResponse approveTransfer(@PathVariable Long id){return transferService.approveByAdmin(id,getCurrentUser().getUsername());}
@@ -497,8 +497,8 @@ public class AdminController {
         LocalDateTime toExclusive = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
         return reads.payments(academicYearId,null,null,from,toExclusive,paymentStatus==null?null:paymentStatus.name(),normalizedMode,normalizedSearch);
     }
-    @GetMapping("/passes") public List<PassResponse> passes(@RequestParam(required=false) String search,@RequestParam(required=false) Long academicYearId){
-        return reads.passes(academicYearId,null,null,search);
+    @GetMapping("/passes") public List<PassResponse> passes(@RequestParam(required=false) String search,@RequestParam(required=false) Long academicYearId, @RequestParam(required=false) String branch, @RequestParam(required=false) Integer studyYear) {
+        return reads.passes(academicYearId,null,null,search,branch,studyYear);
     }
     @GetMapping("/passes/{id}") public PassResponse pass(@PathVariable Long id){return passService.getPassForAdmin(id);}
     @GetMapping("/passes/{id}/photo") public ResponseEntity<byte[]> passPhoto(@PathVariable Long id){return passService.passPhotoForAdmin(id);}

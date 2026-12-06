@@ -23,6 +23,11 @@ public class TransportReadService {
         return new MapSqlParameterSource("year",year).addValue("bus",bus).addValue("student",student);
     }
     private String term(String search) { return search == null || search.isBlank() ? null : "%"+search.trim().toLowerCase(Locale.ROOT)+"%"; }
+    private MapSqlParameterSource academicFilters(MapSqlParameterSource params, String branch, Integer studyYear) {
+        return params.addValue("branch", branch == null || branch.isBlank() ? null : branch.trim().toLowerCase(Locale.ROOT))
+                .addValue("studyYear", studyYear);
+    }
+
     public Long activeYearId() {
         return jdbc.query("select id from academic_year where active=true order by id desc limit 1",Map.of(),(rs,n)->rs.getLong(1)).stream().findFirst().orElse(null);
     }
@@ -75,12 +80,16 @@ public class TransportReadService {
             Map.of("pass",pass,"incharge",incharge),Long.class);return count!=null&&count>0;
     }
     public List<StudentProfileResponse> students(String search,String branch,Long year) {
-        return studentProfiles(search,branch,year,null);
+        return students(search,branch,year,null);
+    }
+
+    public List<StudentProfileResponse> students(String search, String branch, Long year, Integer studyYear) {
+        return studentProfiles(search,branch,year,null,studyYear);
     }
     public StudentProfileResponse profile(Long student){
-        return studentProfiles(null,null,activeYearId(),student).stream().findFirst().orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
+        return studentProfiles(null,null,activeYearId(),student,null).stream().findFirst().orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
     }
-    private List<StudentProfileResponse> studentProfiles(String search,String branch,Long year,Long student) {
+    private List<StudentProfileResponse> studentProfiles(String search,String branch,Long year,Long student,Integer studyYear) {
         return list("""
           select s.id,s.student_id roll_number,s.name,s.email,s.phone_number,s.dob,s.gender,s.address,
            case when :year is null then s.branch else coalesce(d.branch,s.branch) end branch,
@@ -90,13 +99,14 @@ public class TransportReadService {
            (s.photo_data is not null and octet_length(s.photo_data)>0) photo_available
           from student s left join student_academic_details d on d.student_id=s.id and d.academic_year_id=:year
           where (:year is null or d.id is not null or :student is not null) and (:student is null or s.id=:student)
-           and (:branch is null or lower(case when :year is null then s.branch else d.branch end)=:branch)
+           and (:branch is null or lower(coalesce(d.branch,s.branch))=:branch)
+           and (:studyYear is null or coalesce(d.study_year,s.year)=:studyYear)
            and (:search is null or lower(concat_ws(' ',s.student_id,s.name,s.email,s.phone_number,s.address,s.gender,s.blood_group,s.parent_name,s.parent_phone_number,s.status,
              case when :year is null then s.branch else d.branch end,
              case when :year is null then s.year else d.study_year end,
              case when :year is null then s.semester else d.semester end)) like :search)
           order by s.student_id,s.id
-          """,new MapSqlParameterSource("year",year).addValue("student",student).addValue("search",term(search)).addValue("branch",branch==null||branch.isBlank()?null:branch.trim().toLowerCase(Locale.ROOT)),StudentProfileResponse.class);
+          """,academicFilters(scope(year,null,student),branch,studyYear).addValue("search",term(search)),StudentProfileResponse.class);
     }
 
     public List<BusResponse> buses(Long year,boolean activeOnly,Long busId) {
@@ -114,6 +124,10 @@ public class TransportReadService {
     }
 
     public List<ApplicationResponse> applications(Long year,Long bus,Long student,String status,String search) {
+        return applications(year,bus,student,status,search,null,null);
+    }
+
+    public List<ApplicationResponse> applications(Long year,Long bus,Long student,String status,String search,String branch,Integer studyYear) {
         return list("""
           select a.id,a.bus_id,a.boarding_point_id,a.student_id,
            coalesce(nullif(trim(a.student_name_snapshot),''),s.name) student_name,
@@ -125,12 +139,15 @@ public class TransportReadService {
            y.year_name academic_year,a.status,a.remarks,a.applied_at,a.reviewed_at
           from bus_application a join student s on s.id=a.student_id join bus b on b.id=a.bus_id
            join boarding_points p on p.id=a.boarding_point_id join academic_year y on y.id=a.academic_year_id
+           left join student_academic_details d on d.student_id=a.student_id and d.academic_year_id=a.academic_year_id
           where (:year is null or a.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
            and (:student is null or a.student_id=:student) and (:status is null or a.status=:status)
            and (:search is null or lower(concat_ws(' ',s.name,s.student_id,b.bus_number,p.station_name,y.year_name,a.status,
              a.student_name_snapshot,a.roll_number_snapshot,a.bus_number_snapshot,a.boarding_point_snapshot)) like :search)
+            and (:branch is null or lower(coalesce(d.branch,s.branch))=:branch)
+            and (:studyYear is null or coalesce(d.study_year,s.year)=:studyYear)
           order by a.applied_at desc,a.id desc
-          """,scope(year,bus,student).addValue("status",status).addValue("search",term(search)),ApplicationResponse.class);
+          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("status",status).addValue("search",term(search)),ApplicationResponse.class);
     }
 
     public Map<String,Long> applicationSummary(Long year,Long bus) {
@@ -143,10 +160,14 @@ public class TransportReadService {
     }
 
     public List<FeeResponse> fees(Long year,Long bus,Long student,String search) {
-        return feeRows(year,bus,student,search,null);
+        return fees(year,bus,student,search,null,null);
     }
-    public List<FeeResponse> staffFees(Long year,Long incharge){return feeRows(year,null,null,null,incharge);}
-    private List<FeeResponse> feeRows(Long year,Long bus,Long student,String search,Long incharge){
+
+    public List<FeeResponse> fees(Long year,Long bus,Long student,String search,String branch,Integer studyYear) {
+        return feeRows(year,bus,student,search,null,branch,studyYear);
+    }
+    public List<FeeResponse> staffFees(Long year,Long incharge){return feeRows(year,null,null,null,incharge,null,null);}
+    private List<FeeResponse> feeRows(Long year,Long bus,Long student,String search,Long incharge,String branch,Integer studyYear){
         return list("""
           select f.id,y.year_name academic_year,f.total_amount,coalesce(f.paid_amount,0) paid_amount,
             greatest(0,f.total_amount-coalesce(f.paid_amount,0)) remaining_amount,
@@ -154,27 +175,34 @@ public class TransportReadService {
             f.status,f.pass_eligible,s.student_id roll_number,s.name student_name,f.created_at,f.updated_at
           from fee f join student s on s.id=f.student_id join academic_year y on y.id=f.academic_year_id
             left join transport_allocation a on a.id=f.allocation_id
+           left join student_academic_details d on d.student_id=f.student_id and d.academic_year_id=f.academic_year_id
           where (:year is null or f.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
             and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=f.academic_year_id and h.incharge_id=:incharge))
             and (:student is null or f.student_id=:student)
             and (:search is null or lower(concat_ws(' ',s.student_id,s.name,y.year_name,f.status,f.total_amount,f.paid_amount,
               greatest(0,f.total_amount-coalesce(f.paid_amount,0)))) like :search)
+            and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
+            and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
           order by y.start_date desc,s.student_id,f.id
-          """,scope(year,bus,student).addValue("incharge",incharge).addValue("search",term(search)),FeeResponse.class);
+          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),FeeResponse.class);
     }
 
     public List<PassResponse> passes(Long year,Long bus,Long student,String search) {
-        return passRows(year,bus,student,search,null);
+        return passes(year,bus,student,search,null,null);
     }
-    public List<PassResponse> staffPasses(Long year,Long incharge){return passRows(year,null,null,null,incharge);}
-    private List<PassResponse> passRows(Long year,Long bus,Long student,String search,Long incharge){
+
+    public List<PassResponse> passes(Long year,Long bus,Long student,String search,String branch,Integer studyYear) {
+        return passRows(year,bus,student,search,null,branch,studyYear);
+    }
+    public List<PassResponse> staffPasses(Long year,Long incharge){return passRows(year,null,null,null,incharge,null,null);}
+    private List<PassResponse> passRows(Long year,Long bus,Long student,String search,Long incharge,String branch,Integer studyYear){
         return list("""
           select p.id,p.pass_number,p.status,p.valid_from,p.valid_until,p.verification_token,
             coalesce(p.generated_at,p.created_at) generated_at,y.year_name academic_year,
             coalesce(nullif(trim(a.student_name_snapshot),''),s.name) student_name,
             coalesce(nullif(trim(a.roll_number_snapshot),''),s.student_id) roll_number,
-            coalesce(nullif(trim(a.branch_snapshot),''),s.branch) branch,
-            coalesce(a.study_year_snapshot,s.year) year,coalesce(a.semester_snapshot,s.semester) semester,
+            coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch) branch,
+            coalesce(a.study_year_snapshot,d.study_year,s.year) year,coalesce(a.semester_snapshot,d.semester,s.semester) semester,
             coalesce(nullif(trim(a.phone_number_snapshot),''),s.phone_number) phone_number,
             coalesce(nullif(trim(a.bus_number_snapshot),''),b.bus_number) bus_number,
             coalesce(nullif(trim(a.starting_point_snapshot),''),b.starting_point) starting_point,
@@ -183,12 +211,15 @@ public class TransportReadService {
             (s.photo_data is not null and octet_length(s.photo_data)>0) photo_available
           from bus_pass p join student s on s.id=p.student_id join academic_year y on y.id=p.academic_year_id
             join transport_allocation a on a.id=p.allocation_id join bus b on b.id=a.bus_id join boarding_points bp on bp.id=a.boarding_point_id
+           left join student_academic_details d on d.student_id=p.student_id and d.academic_year_id=p.academic_year_id
           where (:year is null or p.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
             and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=p.academic_year_id and h.incharge_id=:incharge))
             and (:student is null or p.student_id=:student)
             and (:search is null or lower(concat_ws(' ',p.pass_number,s.name,s.student_id,b.bus_number,a.bus_number_snapshot,p.status)) like :search)
+            and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
+            and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
           order by y.start_date desc,s.student_id,p.id desc
-          """,scope(year,bus,student).addValue("incharge",incharge).addValue("search",term(search)),PassResponse.class);
+          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),PassResponse.class);
     }
     public List<InchargeStudentResponse> inchargeStudents(Long bus,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass) {
         return studentRows(bus,year,search,branch,studyYear,point,payment,pass,null);
@@ -264,6 +295,10 @@ public class TransportReadService {
     }
 
     public List<TransferResponse> transfers(Long year,Long bus,Long student,String status) {
+        return transfers(year,bus,student,status,null,null);
+    }
+
+    public List<TransferResponse> transfers(Long year,Long bus,Long student,String status,String branch,Integer studyYear) {
         return list("""
           select t.id,t.current_bus_id,t.requested_bus_id,t.academic_year_id,c.bus_number current_bus_number,b.bus_number requested_bus_number,
            cp.station_name current_boarding_point,bp.station_name requested_boarding_point,
@@ -277,9 +312,12 @@ public class TransportReadService {
            left join boarding_points cp on cp.id=t.current_boarding_point_id left join boarding_points bp on bp.id=t.requested_boarding_point_id
            left join incharge oi on oi.id=t.old_incharge_id left join incharge ni on ni.id=t.new_incharge_id
            left join incharge ci on ci.id=c.incharge_id left join incharge bi on bi.id=b.incharge_id
+           left join student_academic_details d on d.student_id=t.student_id and d.academic_year_id=t.academic_year_id
           where (:year is null or t.academic_year_id=:year) and (:bus is null or t.current_bus_id=:bus or t.requested_bus_id=:bus)
            and (:student is null or t.student_id=:student) and (:status is null or t.status=:status)
+            and (:branch is null or lower(coalesce(d.branch,s.branch))=:branch)
+            and (:studyYear is null or coalesce(d.study_year,s.year)=:studyYear)
           order by t.id desc
-          """,scope(year,bus,student).addValue("status",status),TransferResponse.class);
+          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("status",status),TransferResponse.class);
     }
 }
