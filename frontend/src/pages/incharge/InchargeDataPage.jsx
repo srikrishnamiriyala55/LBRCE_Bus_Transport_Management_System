@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CreditCard, Download, FileSpreadsheet } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
+import SearchField from '../../components/common/SearchField';
+import StudyFilters from '../../components/common/StudyFilters';
 import StatusBadge from '../../components/common/StatusBadge';
 import PassViewerModal from '../../components/passes/PassViewerModal';
 import Modal from '../../components/common/Modal';
@@ -16,7 +18,8 @@ const localToday = () => {
   return now.toISOString().slice(0, 10);
 };
 
-const feeFilters = { search: '', academicYear: '', payment: '', passEligible: '' };
+const feeFilters = { search: '', payment: '', passEligible: '' };
+const initialPaymentFilters = { fromDate: '', toDate: '', status: '', mode: '' };
 const paymentState = fee => {
   const paid = Number(fee.paidAmount || 0), total = Number(fee.totalAmount || 0);
   if (total > 0 && paid >= total) return 'PAID';
@@ -28,33 +31,56 @@ export default function InchargeDataPage({ type }) {
   const today = localToday();
   const [data, setData] = useState([]), [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState(feeFilters);
-  const [passSearch, setPassSearch] = useState(''), [passAcademicYear, setPassAcademicYear] = useState('');
-  const [paymentFilters, setPaymentFilters] = useState({ fromDate: '', toDate: '', status: '', mode: '' });
+  const [passSearch, setPassSearch] = useState('');
+  const [academicYearId, setAcademicYearId] = useState('');
+  const [branch, setBranch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [paymentFilters, setPaymentFilters] = useState(initialPaymentFilters);
   const [exportingPayments, setExportingPayments] = useState(false);
   const [academicYears, setAcademicYears] = useState([]);
+  const [yearsLoaded, setYearsLoaded] = useState(false);
   const [selectedPass, setSelectedPass] = useState(null), [photoUrl, setPhotoUrl] = useState(''), [downloading, setDownloading] = useState(false);
   const [onlineFee, setOnlineFee] = useState(null), [onlineAmount, setOnlineAmount] = useState(''), [onlineProcessing, setOnlineProcessing] = useState(false);
   const { addToast } = useToast();
 
+  const hasStudentFilters = type !== 'notifications';
+
   useEffect(() => {
-    api.get('/incharge/academic-years').then(({ data: years = [] }) => {
+    if (!hasStudentFilters) return;
+    const controller = new AbortController();
+    api.get('/incharge/academic-years', { signal: controller.signal }).then(({ data: years }) => {
+      if (controller.signal.aborted) return;
       setAcademicYears(years);
       const activeYear = years.find(year => year.active);
-      if (activeYear) {
-        setFilters(current => ({ ...current, academicYear: activeYear.yearName }));
-        setPassAcademicYear(activeYear.yearName);
-      }
-    }).catch(() => {});
-  }, []);
+      if (activeYear) setAcademicYearId(String(activeYear.id));
+    }).catch(() => {
+      if (!controller.signal.aborted) addToast('Failed to load academic years', 'error');
+    }).finally(() => {
+      if (!controller.signal.aborted) setYearsLoaded(true);
+    });
+    return () => controller.abort();
+  }, [hasStudentFilters, addToast]);
 
-  const load = () => {
+  useEffect(() => {
+    if (hasStudentFilters && !yearsLoaded) return;
+    const controller = new AbortController();
     setLoading(true);
-    api.get(`/incharge/${type}`)
-      .then(response => setData(Array.isArray(response.data) ? response.data : (response.data.content || [])))
-      .catch(error => addToast(error.response?.data?.message || `Failed to load ${type}`, 'error'))
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => { setFilters(current => ({ ...feeFilters, academicYear: current.academicYear })); setPassSearch(''); load(); }, [type]);
+    const params = { academicYearId: academicYearId || undefined, branch: branch || undefined, studyYear: studyYear || undefined };
+    api.get(`/incharge/${type}`, { params, signal: controller.signal })
+      .then(({ data: response }) => {
+        if (!controller.signal.aborted) setData(Array.isArray(response) ? response : (response?.content || []));
+      })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setData([]);
+        addToast(error.response?.data?.message || `Failed to load ${type}`, 'error');
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [type, academicYearId, branch, studyYear, hasStudentFilters, yearsLoaded, revision, addToast]);
+
+  const load = () => setRevision(value => value + 1);
 
   const markRead = async row => { if (!row.read) { await api.put(`/incharge/notifications/${row.id}/read`); load(); } };
   const closePass = () => { if (photoUrl) URL.revokeObjectURL(photoUrl); setPhotoUrl(''); setSelectedPass(null); };
@@ -107,10 +133,10 @@ export default function InchargeDataPage({ type }) {
 
   const fees = useMemo(() => data.filter(fee => {
     const text = [fee.studentName, fee.rollNumber, fee.academicYear, fee.totalAmount, fee.paidAmount, fee.remainingAmount, fee.status].join(' ').toLowerCase();
-    return (!filters.search || text.includes(filters.search.toLowerCase())) && (!filters.academicYear || fee.academicYear === filters.academicYear)
+    return (!filters.search || text.includes(filters.search.trim().toLowerCase()))
       && (!filters.payment || paymentState(fee) === filters.payment) && (!filters.passEligible || String(Boolean(fee.passEligible)) === filters.passEligible);
   }), [data, filters]);
-  const filteredPasses = useMemo(() => { const term = passSearch.trim().toLowerCase(); return data.filter(row => (!term || [row.studentName, row.rollNumber, row.passNumber, row.busNumber, row.boardingPoint, row.status].filter(Boolean).join(' ').toLowerCase().includes(term)) && (!passAcademicYear || row.academicYear === passAcademicYear)); }, [data, passSearch, passAcademicYear]);
+  const filteredPasses = useMemo(() => { const term = passSearch.trim().toLowerCase(); return data.filter(row => (!term || [row.studentName, row.rollNumber, row.passNumber, row.busNumber, row.boardingPoint, row.status].filter(Boolean).join(' ').toLowerCase().includes(term))); }, [data, passSearch]);
   const filteredPayments = useMemo(() => {
     const term = passSearch.trim().toLowerCase();
     const from = paymentFilters.fromDate ? new Date(`${paymentFilters.fromDate}T00:00:00`) : null;
@@ -121,15 +147,13 @@ export default function InchargeDataPage({ type }) {
         row.semester, row.academicYear, row.orderId, row.transactionId, row.gatewayName, row.amount,
         row.totalFee, row.paidTillNow, row.pendingAmount, row.status].filter(value => value !== null && value !== undefined).join(' ').toLowerCase();
       return (!term || searchable.includes(term))
-        && (!passAcademicYear || row.academicYear === passAcademicYear)
         && (!from || (paidDate && paidDate >= from))
         && (!to || (paidDate && paidDate <= to))
         && (!paymentFilters.status || row.status === paymentFilters.status)
         && (!paymentFilters.mode || row.gatewayName === paymentFilters.mode);
     });
-  }, [data, passSearch, passAcademicYear, paymentFilters]);
+  }, [data, passSearch, paymentFilters]);
   const feeCounts = useMemo(() => fees.reduce((counts, fee) => ({ ...counts, [paymentState(fee)]: counts[paymentState(fee)] + 1 }), { PAID: 0, PARTIALLY_PAID: 0, PENDING: 0 }), [fees]);
-  const yearOptions = academicYears.length ? academicYears.map(year => year.yearName) : [...new Set(data.map(row => row.academicYear).filter(Boolean))];
 
   const configs = {
     fees: [
@@ -168,19 +192,53 @@ export default function InchargeDataPage({ type }) {
   return <>
     <div className="card space-y-5">
       <div className="flex items-center justify-between"><h2 className="text-xl font-bold capitalize">{type}</h2><button type="button" className="btn-secondary" onClick={load}>Refresh</button></div>
-      {type === 'fees' && <><div className="grid grid-cols-1 gap-3 sm:grid-cols-3"><div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Paid</p><p className="text-xl font-bold text-green-700">{feeCounts.PAID}</p></div><div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Partially paid</p><p className="text-xl font-bold text-amber-700">{feeCounts.PARTIALLY_PAID}</p></div><div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Pending</p><p className="text-xl font-bold text-red-700">{feeCounts.PENDING}</p></div></div><div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"><input className="input-field" placeholder="Search any fee attribute" value={filters.search} onChange={event => setFilters({ ...filters, search: event.target.value })}/><select className="input-field" value={filters.academicYear} onChange={event => setFilters({ ...filters, academicYear: event.target.value })}><option value="">All academic years</option>{yearOptions.map(year => <option key={year} value={year}>{year}</option>)}</select><select className="input-field" value={filters.payment} onChange={event => setFilters({ ...filters, payment: event.target.value })}><option value="">All payment states</option><option value="PAID">Paid</option><option value="PARTIALLY_PAID">Partially paid</option><option value="PENDING">Pending</option></select><select className="input-field" value={filters.passEligible} onChange={event => setFilters({ ...filters, passEligible: event.target.value })}><option value="">All pass eligibility</option><option value="true">Pass eligible</option><option value="false">Not pass eligible</option></select></div></>}
-      {type === 'passes' && <div className="flex flex-col gap-3 sm:flex-row"><input className="input-field flex-1" placeholder="Search student, roll, pass ID, bus or boarding point..." value={passSearch} onChange={event => setPassSearch(event.target.value)}/><select className="input-field sm:w-56" value={passAcademicYear} onChange={event => setPassAcademicYear(event.target.value)}><option value="">All academic years</option>{yearOptions.map(year => <option key={year} value={year}>{year}</option>)}</select></div>}
+      {hasStudentFilters && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <select className="input-field" aria-label="Filter by academic year" value={academicYearId}
+            onChange={event => setAcademicYearId(event.target.value)}>
+            <option value="">All academic years</option>
+            {academicYears.map(year => (
+              <option key={year.id} value={year.id}>{year.yearName}{year.active ? ' (Active)' : ''}</option>
+            ))}
+          </select>
+          <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
+        </div>
+      )}
+      {type === 'fees' && <>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Paid</p><p className="text-xl font-bold text-green-700">{feeCounts.PAID}</p></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Partially paid</p><p className="text-xl font-bold text-amber-700">{feeCounts.PARTIALLY_PAID}</p></div>
+          <div className="rounded-lg border p-3"><p className="text-xs text-gray-500">Pending</p><p className="text-xl font-bold text-red-700">{feeCounts.PENDING}</p></div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <SearchField placeholder="Search by student, roll number, amount or status" value={filters.search}
+            onChange={event => setFilters({ ...filters, search: event.target.value })} />
+          <select className="input-field" aria-label="Payment state" value={filters.payment}
+            onChange={event => setFilters({ ...filters, payment: event.target.value })}>
+            <option value="">All payment states</option>
+            <option value="PAID">Paid</option>
+            <option value="PARTIALLY_PAID">Partially paid</option>
+            <option value="PENDING">Pending</option>
+          </select>
+          <select className="input-field" aria-label="Pass eligibility" value={filters.passEligible}
+            onChange={event => setFilters({ ...filters, passEligible: event.target.value })}>
+            <option value="">All pass eligibility</option>
+            <option value="true">Pass eligible</option>
+            <option value="false">Not pass eligible</option>
+          </select>
+        </div>
+      </>}
+      {type === 'passes' && <div className="flex flex-col gap-3 sm:flex-row"><SearchField className="flex-1" placeholder="Search by student, roll number, pass ID, bus or boarding point" value={passSearch} onChange={event => setPassSearch(event.target.value)}/></div>}
       {type === 'payments' && <div className="space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <input className="input-field xl:col-span-2" placeholder="Search student, roll number, transaction ID, contact or amount..." value={passSearch} onChange={event => setPassSearch(event.target.value)}/>
-          <select className="input-field" value={passAcademicYear} onChange={event => setPassAcademicYear(event.target.value)}><option value="">All academic years</option>{yearOptions.map(year => <option key={year} value={year}>{year}</option>)}</select>
+          <SearchField className="xl:col-span-2" placeholder="Search by student, roll number, transaction ID, contact or amount" value={passSearch} onChange={event => setPassSearch(event.target.value)}/>
           <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate && paymentFilters.toDate < today ? paymentFilters.toDate : today} onChange={event => setPaymentFilters(current => ({ ...current, fromDate: event.target.value }))}/></label>
           <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} max={today} onChange={event => setPaymentFilters(current => ({ ...current, toDate: event.target.value }))}/></label>
           <select className="input-field" aria-label="Payment status" value={paymentFilters.status} onChange={event => setPaymentFilters(current => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select>
           <select className="input-field" aria-label="Payment mode" value={paymentFilters.mode} onChange={event => setPaymentFilters(current => ({ ...current, mode: event.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select>
-          <button type="button" className="btn-secondary" onClick={() => { setPassSearch(''); setPassAcademicYear(''); setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' }); }}>Clear filters</button>
+          <button type="button" className="btn-secondary" onClick={() => { setPassSearch(''); setAcademicYearId(''); setBranch(''); setStudyYear(''); setPaymentFilters(initialPaymentFilters); }}>Clear filters</button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-600">Showing {filteredPayments.length} payment transaction{filteredPayments.length === 1 ? '' : 's'} for your assigned bus</p><div className="flex gap-2"><button type="button" className="btn-secondary flex items-center gap-2" disabled={exportingPayments || !filteredPayments.length} onClick={() => downloadPaymentsCsv(filteredPayments)}><FileSpreadsheet size={17}/>Download Excel</button><button type="button" className="btn-primary flex items-center gap-2" disabled={exportingPayments || !filteredPayments.length} onClick={async () => { setExportingPayments(true); try { await downloadPaymentsPdf(filteredPayments, paymentFilters); } finally { setExportingPayments(false); } }}><Download size={17}/>{exportingPayments ? 'Preparing…' : 'Download PDF'}</button></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-600">Showing {loading ? '…' : filteredPayments.length} payment transaction{filteredPayments.length === 1 ? '' : 's'} for your assigned bus</p><div className="flex gap-2"><button type="button" className="btn-secondary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={() => downloadPaymentsCsv(filteredPayments)}><FileSpreadsheet size={17}/>Download Excel</button><button type="button" className="btn-primary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={async () => { setExportingPayments(true); try { await downloadPaymentsPdf(filteredPayments, paymentFilters); } finally { setExportingPayments(false); } }}><Download size={17}/>{exportingPayments ? 'Preparing…' : 'Download PDF'}</button></div></div>
       </div>}
       <DataTable columns={configs[type]} data={displayedData} loading={loading} searchable={false}/>
     </div>

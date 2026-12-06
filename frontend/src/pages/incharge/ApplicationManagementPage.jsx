@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Eye } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
+import StudyFilters from '../../components/common/StudyFilters';
 import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import StudentApplicationDetailModal from '../../components/applications/StudentApplicationDetailModal';
@@ -13,6 +14,8 @@ const buildInitialFilters = (urlStatus) => ({
   status: urlStatus || 'PENDING',
   boardingPoint: '',
   academicYearId: '',
+  branch: '',
+  studyYear: '',
 });
 
 export default function ApplicationManagementPage() {
@@ -57,14 +60,19 @@ export default function ApplicationManagementPage() {
     try {
       const params = { unpaged: true };
       if (filters.academicYearId) params.academicYearId = filters.academicYearId;
+      if (filters.branch) params.branch = filters.branch;
+      if (filters.studyYear) params.studyYear = filters.studyYear;
       const response = await api.get('/incharge/applications', {params, signal});
       if (!signal?.aborted) setApplications(response.data.content || response.data || []);
     } catch (error) {
-      if (!signal?.aborted) addToast(error.response?.data?.message || 'Failed to load applications', 'error');
+      if (!signal?.aborted) {
+        setApplications([]);
+        addToast(error.response?.data?.message || 'Failed to load applications', 'error');
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [filters.academicYearId, addToast]);
+  }, [filters.academicYearId, filters.branch, filters.studyYear, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
@@ -192,7 +200,10 @@ export default function ApplicationManagementPage() {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <StudyFilters branch={filters.branch} studyYear={filters.studyYear}
+          setBranch={branch => setFilters(current => ({ ...current, branch }))}
+          setStudyYear={studyYear => setFilters(current => ({ ...current, studyYear }))} />
         <input
           className="input-field"
           placeholder="Search student, roll, bus or status"

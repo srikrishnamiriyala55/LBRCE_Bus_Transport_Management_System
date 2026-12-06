@@ -11,11 +11,11 @@ const Sidebar = ({ menuItems, isOpen, basePath, onNavigate }) => {
     >
       <div className="h-full px-4 py-6 overflow-y-auto">
         <div className="space-y-2">
-          {menuItems.map((item, index) => {
+          {menuItems.map(item => {
             const Icon = item.icon;
             return (
               <NavLink
-                key={index}
+                key={item.path}
                 to={`${basePath}${item.path}`}
                 onClick={onNavigate}
                 end={item.path === '/dashboard'}
@@ -23,7 +23,7 @@ const Sidebar = ({ menuItems, isOpen, basePath, onNavigate }) => {
                   `sidebar-link ${isActive ? 'active' : ''}`
                 }
               >
-                <Icon size={20} />
+                <Icon size={20} className="shrink-0" />
                 <span>{item.label}</span>
               </NavLink>
             );

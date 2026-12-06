@@ -209,8 +209,9 @@ public class InchargeController {
     @GetMapping("/profile/photo") public ResponseEntity<byte[]> profilePhoto(){com.web.sms.entity.Incharge i=inchargeService.getInchargeById(getCurrentUser().getId());if(i.getPhotoData()==null||i.getPhotoData().length==0)throw new ResourceNotFoundException("Profile photo not found");return ResponseEntity.ok().contentType(MediaType.parseMediaType(i.getPhotoContentType()==null?MediaType.APPLICATION_OCTET_STREAM_VALUE:i.getPhotoContentType())).body(i.getPhotoData());}
 
     @GetMapping("/fees")
-    public List<com.web.sms.dto.response.FeeResponse> fees(@RequestParam(required = false) Long academicYearId) {
-        return reads.staffFees(academicYearId,getCurrentUser().getId());
+    public List<com.web.sms.dto.response.FeeResponse> fees(@RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) String branch, @RequestParam(required = false) Integer studyYear) {
+        return reads.staffFees(academicYearId, getCurrentUser().getId(), branch, studyYear);
     }
 
     @PostMapping("/payments/order")
@@ -228,8 +229,9 @@ public class InchargeController {
     }
 
     @GetMapping("/passes")
-    public List<PassResponse> passes(@RequestParam(required = false) Long academicYearId) {
-        return reads.staffPasses(academicYearId,getCurrentUser().getId());
+    public List<PassResponse> passes(@RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) String branch, @RequestParam(required = false) Integer studyYear) {
+        return reads.staffPasses(academicYearId, getCurrentUser().getId(), branch, studyYear);
     }
     private Long requirePassAccess(Long id){
         if(!reads.canViewPass(id,getCurrentUser().getId()))throw new ForbiddenException("This pass does not belong to a bus you managed in that academic year");
@@ -251,10 +253,13 @@ public class InchargeController {
     @PutMapping("/notifications/{id}/read") public void markNotificationRead(@PathVariable Long id){notificationService.markAsRead(id,getCurrentUser().getUsername());}
 
     @GetMapping("/applications")
-    public Page<ApplicationResponse> getApplications(@RequestParam(required = false) ApplicationStatus status, @RequestParam(required = false) Long academicYearId, @RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
+    public Page<ApplicationResponse> getApplications(@RequestParam(required = false) ApplicationStatus status,
+            @RequestParam(required = false) Long academicYearId, @RequestParam(required = false) String branch,
+            @RequestParam(required = false) Integer studyYear, @RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
         Bus bus=academicYearId==null?getAssignedBus():requireAssignedBus(academicYearId);
         if(bus==null)return Page.empty();
-        var rows=reads.applications(academicYearId,bus.getId(),null,status==null?null:status.name(),null);
+        var rows=reads.staffApplications(getCurrentUser().getId(), academicYearId, bus.getId(),
+                status == null ? null : status.name(), branch, studyYear);
         return pageRows(rows,requestedPage(unpaged,pageable));
     }
     @GetMapping("/applications/summary")
@@ -301,10 +306,13 @@ public class InchargeController {
     @PutMapping(value="/students/{studentId}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) public StudentProfileResponse updateStudent(@PathVariable Long studentId,@Valid @RequestPart("student") UpdateStudentRequest req,@RequestPart(value="photo",required=false) org.springframework.web.multipart.MultipartFile photo){return adminService.updateStudentForIncharge(studentId,requireAssignedBus().getId(),req,photo,getCurrentUser().getUsername());}
 
     @GetMapping("/transfers")
-    public Page<TransferResponse> getTransfers(@RequestParam(required=false) Long academicYearId,@RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
+    public Page<TransferResponse> getTransfers(@RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) String branch, @RequestParam(required = false) Integer studyYear,
+            @RequestParam(defaultValue="false") boolean unpaged, Pageable pageable) {
         Bus bus = academicYearId==null?getAssignedBus():requireAssignedBus(academicYearId);
         if (bus == null) return Page.empty();
-        Long active=reads.activeYearId();var rows=reads.transfers(academicYearId,bus.getId(),null,null);
+        Long active=reads.activeYearId();
+        var rows=reads.staffTransfers(getCurrentUser().getId(), academicYearId, bus.getId(), branch, studyYear);
         rows.forEach(row->{
             if(!java.util.Objects.equals(active,row.getAcademicYearId()))return;
             if(row.getStatus()==com.web.sms.enums.TransferStatus.TRANSFER_REQUESTED&&bus.getId().equals(row.getCurrentBusId()))row.setApprovalStage("RELEASE");
@@ -368,7 +376,9 @@ public class InchargeController {
                                           @RequestParam(required = false) LocalDate toDate,
                                           @RequestParam(required = false) String status,
                                           @RequestParam(required = false) String mode,
-                                          @RequestParam(required = false) String search) {
+                                          @RequestParam(required = false) String search,
+                                          @RequestParam(required = false) String branch,
+                                          @RequestParam(required = false) Integer studyYear) {
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new BadRequestException("From date must not be after To date");
         }
@@ -387,7 +397,8 @@ public class InchargeController {
         String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
         LocalDateTime from = fromDate == null ? null : fromDate.atStartOfDay();
         LocalDateTime toExclusive = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
-        return reads.staffPayments(getCurrentUser().getId(),academicYearId,from,toExclusive,paymentStatus==null?null:paymentStatus.name(),normalizedMode,normalizedSearch);
+        return reads.staffPayments(getCurrentUser().getId(), academicYearId, from, toExclusive,
+                paymentStatus == null ? null : paymentStatus.name(), normalizedMode, normalizedSearch, branch, studyYear);
     }
 
     @GetMapping("/students/{studentId}/photo")

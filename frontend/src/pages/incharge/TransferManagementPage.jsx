@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
+import StudyFilters from '../../components/common/StudyFilters';
 import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../components/common/Toast';
@@ -13,6 +14,8 @@ const TransferManagementPage = () => {
   const [searchText, setSearchText] = useState('');
   const [academicYears, setAcademicYears] = useState([]);
   const [academicYearId, setAcademicYearId] = useState('');
+  const [branch, setBranch] = useState('');
+  const [studyYear, setStudyYear] = useState('');
   const [yearsLoaded, setYearsLoaded] = useState(false);
   // Initialize from URL (e.g. ?status=TRANSFER_REQUESTED from dashboard card click)
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
@@ -42,28 +45,31 @@ const TransferManagementPage = () => {
     return () => { active = false; };
   }, [addToast]);
 
-  const requestVersion = useRef(0);
+  const [revision, setRevision] = useState(0);
   const fetchTransfers = useCallback(async (signal) => {
-    const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const { data } = await api.get('/incharge/transfers', { signal, params: { unpaged: true, academicYearId: academicYearId || undefined } });
-      if (signal?.aborted || version !== requestVersion.current) return;
+      const { data } = await api.get('/incharge/transfers', {
+        signal, params: { unpaged: true, academicYearId: academicYearId || undefined,
+          branch: branch || undefined, studyYear: studyYear || undefined },
+      });
+      if (signal.aborted) return;
       setTransfers(data.content || []);
-    } catch (err) {
-      if (signal?.aborted || version !== requestVersion.current) return;
+    } catch {
+      if (signal.aborted) return;
+      setTransfers([]);
       addToast('Failed to load transfers', 'error');
     } finally {
-      if (!signal?.aborted && version === requestVersion.current) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [academicYearId, addToast]);
+  }, [academicYearId, branch, studyYear, addToast]);
 
   useEffect(() => {
     if (!yearsLoaded) return;
     const controller = new AbortController();
     fetchTransfers(controller.signal);
     return () => controller.abort();
-  }, [yearsLoaded, fetchTransfers]);
+  }, [yearsLoaded, fetchTransfers, revision]);
 
   const filteredTransfers = useMemo(() => {
     const term = searchText.trim().toLowerCase();
@@ -94,7 +100,7 @@ const TransferManagementPage = () => {
       }
       addToast(`Transfer ${actionType.toLowerCase()}d`, 'success');
       setDialogOpen(false);
-      fetchTransfers();
+      setRevision(current => current + 1);
     } catch (err) {
       addToast(err.response?.data?.message || 'Action failed', 'error');
     }
@@ -154,7 +160,8 @@ const TransferManagementPage = () => {
   return (
     <div className="card">
       <h2 className="text-xl font-bold mb-4">Transfer Requests</h2>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
         <input
           type="text"
           className="input-field sm:col-span-2"

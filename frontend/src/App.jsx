@@ -15,6 +15,7 @@ const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 // Student Pages
 const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage'));
 const StudentProfilePage = lazy(() => import('./pages/student/StudentProfilePage'));
+const StudentHistoryPage = lazy(() => import('./pages/student/StudentHistoryPage'));
 const BusApplicationPage = lazy(() => import('./pages/student/BusApplicationPage'));
 const ApplicationHistoryPage = lazy(() => import('./pages/student/ApplicationHistoryPage'));
 const FeeViewPage = lazy(() => import('./pages/student/FeeViewPage'));
@@ -64,6 +65,7 @@ function App() {
           <Route path="pass" element={<BusPassPage />} />
           <Route path="transfers" element={<TransferPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="history" element={<StudentHistoryPage />} />
           <Route path="" element={<Navigate to="/student/dashboard" replace />} />
         </Route>
 
@@ -74,10 +76,10 @@ function App() {
           <Route path="students" element={<StudentListPage />} />
           <Route path="faculty" element={<FacultyManagementPage role="incharge" />} />
           <Route path="transfers" element={<TransferManagementPage />} />
-          <Route path="fees" element={<InchargeDataPage type="fees" />} />
-          <Route path="payments" element={<InchargeDataPage type="payments" />} />
-          <Route path="passes" element={<InchargeDataPage type="passes" />} />
-          <Route path="notifications" element={<InchargeDataPage type="notifications" />} />
+          <Route path="fees" element={<InchargeDataPage key="fees" type="fees" />} />
+          <Route path="payments" element={<InchargeDataPage key="payments" type="payments" />} />
+          <Route path="passes" element={<InchargeDataPage key="passes" type="passes" />} />
+          <Route path="notifications" element={<InchargeDataPage key="notifications" type="notifications" />} />
           <Route path="reports" element={<InchargeReportsPage />} />
           <Route path="profile" element={<InchargeProfilePage />} />
           <Route path="" element={<Navigate to="/incharge/dashboard" replace />} />

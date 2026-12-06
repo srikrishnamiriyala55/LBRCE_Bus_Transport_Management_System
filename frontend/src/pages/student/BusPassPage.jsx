@@ -5,35 +5,24 @@ import PassCard from '../../components/passes/PassCard';
 import { useToast } from '../../components/common/Toast';
 import { Download, Printer } from 'lucide-react';
 import { downloadElementAsPdf } from '../../utils/pdfDownload';
+import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 
 const BusPassPage = () => {
   const [pass, setPass] = useState(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState('');
   const { addToast } = useToast();
+  const { photoUrl, photoLoading } = useProtectedPhoto(pass?.photoAvailable ? '/student/pass/photo' : null);
 
   useEffect(() => {
-    const fetchPass = async () => {
-      try {
-        const res = await api.get('/student/pass');
-        if (res.data) {
-          setPass(res.data);
-          if (res.data.photoAvailable) {
-            const photoResponse = await api.get('/student/pass/photo', { responseType: 'blob' });
-            setPhotoUrl(URL.createObjectURL(photoResponse.data));
-          }
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPass();
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get('/student/pass', { signal })
+      .then(({ data }) => { if (!signal.aborted) setPass(data); })
+      .catch(error => { if (!signal.aborted) console.error(error); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, []);
-
-  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
 
   const downloadPass = async () => {
     setDownloading(true);
@@ -51,6 +40,10 @@ const BusPassPage = () => {
     } catch (error) {
       console.warn('API download failed, falling back to client-side capture:', error);
       try {
+        if (photoLoading) {
+          addToast('The pass download failed. Please retry once the photo has loaded.', 'error');
+          return;
+        }
         await downloadElementAsPdf('bus-pass', `bus-pass-${pass.rollNumber}`);
         addToast('Bus pass downloaded successfully', 'success');
       } catch (fallbackError) {
@@ -88,14 +81,15 @@ const BusPassPage = () => {
         </button>
         <button
           id="btn-print-pass"
+          disabled={photoLoading}
           onClick={() => window.print()}
-          className="btn-secondary flex items-center gap-2"
+          className="btn-secondary flex items-center gap-2 disabled:opacity-60"
         >
           <Printer size={16} /> Print
         </button>
       </div>
 
-      <PassCard pass={pass} photoUrl={photoUrl} />
+      <PassCard pass={pass} photoUrl={photoUrl} photoLoading={photoLoading} />
     </div>
   );
 };

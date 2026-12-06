@@ -6,6 +6,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import api from '../../utils/axios';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 
 const StudentDashboardPage = () => {
   const { user } = useAuth();
@@ -13,27 +14,19 @@ const StudentDashboardPage = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [inchargePhotoUrl, setInchargePhotoUrl] = useState('');
+  const { photoUrl: inchargePhotoUrl, photoLoading } = useProtectedPhoto(
+    data?.inchargePhotoAvailable ? '/student/incharge/photo' : null
+  );
 
   useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const res = await api.get('/student/dashboard');
-        const dashboard = res.data.data || res.data;
-        setData(dashboard);
-        if (dashboard.inchargePhotoAvailable) {
-          api.get('/student/incharge/photo', { responseType: 'blob' })
-            .then(photo => setInchargePhotoUrl(URL.createObjectURL(photo.data))).catch(() => {});
-        }
-      } catch (err) {
-        setError('Failed to load dashboard data');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchDashboard();
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get('/student/dashboard', { signal })
+      .then(({ data: response }) => { if (!signal.aborted) setData(response.data || response); })
+      .catch(() => { if (!signal.aborted) setError('Failed to load dashboard data'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, []);
-  useEffect(() => () => { if (inchargePhotoUrl) URL.revokeObjectURL(inchargePhotoUrl); }, [inchargePhotoUrl]);
 
   if (loading) return <LoadingSpinner />;
   if (error) return <div className="text-red-500">{error}</div>;
@@ -84,8 +77,8 @@ const StudentDashboardPage = () => {
             ? <div className="flex items-center gap-3">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-gray-50 text-center text-xs text-gray-400">
                   {inchargePhotoUrl
-                    ? <img src={inchargePhotoUrl} alt={`${data.inchargeName} profile`} className="h-full w-full object-cover" />
-                    : 'Photo'}
+                    ? <img src={inchargePhotoUrl} alt={`${data.inchargeName} profile`} decoding="async" className="h-full w-full object-cover" />
+                    : photoLoading ? <span role="status">Loading photo…</span> : 'Photo unavailable'}
                 </div>
                 <div className="min-w-0 space-y-0.5">
                   <p className="truncate text-base font-bold text-gray-800">{data.inchargeName}</p>

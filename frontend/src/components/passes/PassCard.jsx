@@ -12,7 +12,7 @@ const FRONTEND_VERIFY_BASE =
     ? `${window.location.origin}/verify-pass?token=`
     : PUBLIC_VERIFY_BASE);
 
-export default function PassCard({ pass, photoUrl }) {
+export default function PassCard({ pass, photoUrl, photoLoading }) {
   const qrValue =
     pass.verificationUrl ||
     (pass.verificationToken ? FRONTEND_VERIFY_BASE + pass.verificationToken : '');
@@ -43,8 +43,11 @@ export default function PassCard({ pass, photoUrl }) {
               <img
                 src={photoUrl}
                 alt={`${pass.studentName} photo`}
+                decoding="async"
                 className="pass-photo"
               />
+            ) : photoLoading ? (
+              <div role="status" className="pass-photo-placeholder">Loading photo…</div>
             ) : (
               <div className="pass-photo-placeholder">Photo<br />unavailable</div>
             )}

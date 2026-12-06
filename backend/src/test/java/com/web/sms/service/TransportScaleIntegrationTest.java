@@ -193,6 +193,54 @@ class TransportScaleIntegrationTest {
         }
     }
 
+    @Test void inchargeAcademicFiltersUseHistoricalRecordsWithinTheirBus() throws Exception {
+        String teacher = tokens.generateToken(new com.web.sms.security.UserPrincipal(
+                160L, "AUDT160", "", com.web.sms.enums.Role.INCHARGE, "Teacher", "ACTIVE"));
+        for (String section : List.of("students", "applications", "fees", "passes", "payments")) {
+            boolean paged = List.of("students", "applications").contains(section);
+            String studyYearParam = section.equals("students") ? "year" : "studyYear";
+            String path = "/api/incharge/" + section + "?academicYearId=1&branch=MBA&unpaged=true&"
+                    + studyYearParam + "=";
+            var matching = get(path + "2", teacher);
+            var excluded = get(path + "4", teacher);
+            assertEquals(200, matching.statusCode(), section);
+            assertEquals(200, excluded.statusCode(), section);
+            var rows = mapper.readTree(matching.body());
+            var empty = mapper.readTree(excluded.body());
+            if (paged) {
+                rows = rows.path("content");
+                empty = empty.path("content");
+            }
+            assertTrue(rows.size() > 0 && rows.size() <= 13, section);
+            assertTrue(empty.isArray() && empty.isEmpty(), section);
+            for (var row : rows) assertEquals("2025-26", row.path("academicYear").asText(), section);
+        }
+
+        long visible = insert("""
+                insert into transfer_request (created_at, requested_at, updated_at, status, academic_year_id,
+                    current_bus_id, requested_boarding_point_id, requested_bus_id, student_id)
+                values (now(), now(), now(), 'CANCELLED', 1, 160, 1, 1, 7999)
+                """);
+        long outsideAssignment = insert("""
+                insert into transfer_request (created_at, requested_at, updated_at, status, academic_year_id,
+                    current_bus_id, requested_boarding_point_id, requested_bus_id, student_id)
+                values (now(), now(), now(), 'CANCELLED', 1, 1, 2, 2, 3)
+                """);
+        try {
+            String path = "/api/incharge/transfers?academicYearId=1&unpaged=true&branch=MBA&studyYear=";
+            var matching = get(path + "2", teacher);
+            var excluded = get(path + "4", teacher);
+            assertEquals(200, matching.statusCode());
+            assertEquals(200, excluded.statusCode());
+            var rows = mapper.readTree(matching.body()).path("content");
+            assertTrue(rows.valueStream().anyMatch(row -> row.path("id").asLong() == visible));
+            assertTrue(rows.valueStream().noneMatch(row -> row.path("id").asLong() == outsideAssignment));
+            assertTrue(mapper.readTree(excluded.body()).path("content").isEmpty());
+        } finally {
+            jdbc.update("delete from transfer_request where id in (?, ?)", visible, outsideAssignment);
+        }
+    }
+
     private java.net.http.HttpResponse<String> get(String path,String token)throws Exception{
         long start=System.nanoTime();
         try(var client=java.net.http.HttpClient.newHttpClient()){

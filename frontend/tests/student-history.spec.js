@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test';
+
+const historyTitle = 'My Academic & Transportation History';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const payload = btoa(JSON.stringify({ exp: 2147483647, purpose: 'ACCESS' }));
+    localStorage.setItem('token', 'e30.' + payload + '.test');
+    localStorage.setItem('user', JSON.stringify({ role: 'STUDENT', name: 'Test Student', rollNumber: 'STU001' }));
+  });
+  await page.route('**/api/student/dashboard', route => route.fulfill({ json: { transportationStatus: 'ALLOCATED' } }));
+});
+
+test('student history uses its own route and Profile is the last menu item', async ({ page }) => {
+  let historyRequests = 0;
+  await page.route('**/api/student/profile', route => route.fulfill({
+    json: { name: 'Test Student', rollNumber: 'STU001', photoAvailable: false },
+  }));
+  await page.route('**/api/student/history', route => {
+    historyRequests++;
+    return route.fulfill({ json: [
+      { academicYearId: 2, academicYear: '2026-27', active: true, branch: 'CSE' },
+      { academicYearId: 1, academicYear: '2025-26', active: false, branch: 'IT',
+        applications: [{ id: 1, busNumber: 'J1', boardingPointName: 'Guntur', status: 'APPROVED' }],
+        fees: [{ id: 1, totalAmount: 12000, paidAmount: 6000, remainingAmount: 6000 }],
+        passes: [{ id: 5, passNumber: 'HISTORY-PASS', academicYear: '2025-26', rollNumber: 'STU001' }] },
+    ] });
+  });
+  await page.route('**/api/student/passes/5/download', route =>
+    route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' }));
+
+  await page.goto('/student/profile');
+  await expect(page.getByRole('heading', { name: 'Student Profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: historyTitle })).toHaveCount(0);
+  expect(historyRequests).toBe(0);
+  const menu = page.getByRole('complementary', { name: 'Role navigation' });
+  await expect(menu.getByRole('link').last()).toHaveText('Profile');
+  await menu.getByRole('link', { name: historyTitle }).click();
+  await expect(page).toHaveURL(/\/student\/history$/);
+  await expect(page.getByRole('heading', { name: historyTitle })).toBeVisible();
+  const year = page.getByRole('combobox', { name: 'Academic Year' });
+  await expect(year).toHaveValue('2');
+  await year.selectOption('1');
+  await expect(page.getByText('J1 · Guntur')).toBeVisible();
+  await expect(page.getByText('Pending fee: ₹6000')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  expect((await download).suggestedFilename()).toBe('bus-pass-2025-26-STU001.pdf');
+});
+
+for (const section of ['profile', 'pass']) {
+  test(`student ${section} details display while the photo request is pending`, async ({ page }) => {
+    await page.route('**/api/student/' + section, route => route.fulfill({ json: {
+      name: 'Test Student', studentName: 'Test Student', rollNumber: 'STU001',
+      passNumber: 'TEST-PASS', photoAvailable: true,
+    } }));
+    let releasePhoto;
+    const photoPending = new Promise(resolve => { releasePhoto = resolve; });
+    await page.route('**/api/student/' + section + '/photo', async route => {
+      await photoPending;
+      await route.fulfill(section === 'profile' ? { status: 404 } : {
+        contentType: 'image/gif',
+        body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+      });
+    });
+    try {
+      await page.goto('/student/' + section);
+      await expect(page.getByText(section === 'pass' ? 'TEST-PASS' : 'STU001', { exact: true })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'Loading photo…' })).toBeVisible();
+    } finally {
+      releasePhoto();
+    }
+    if (section === 'profile') {
+      await expect(page.getByText('Photo unavailable')).toBeVisible();
+      await expect(page.getByText('STU001', { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole('img', { name: 'Test Student photo' })).toHaveJSProperty('naturalWidth', 1);
+    }
+  });
+}

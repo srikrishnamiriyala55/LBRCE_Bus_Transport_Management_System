@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Edit2, Eye } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
@@ -6,7 +6,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import StudentFormModal, { studentFormFromProfile } from '../../components/students/StudentFormModal';
 import InchargeStudentDetailModal from '../../components/students/InchargeStudentDetailModal';
 import { useToast } from '../../components/common/Toast';
-import { DEPARTMENTS } from '../../utils/academicOptions';
+import StudyFilters from '../../components/common/StudyFilters';
 
 export default function StudentListPage() {
   const [rows, setRows] = useState([]);
@@ -18,7 +18,7 @@ export default function StudentListPage() {
   const [viewingStudent, setViewingStudent] = useState(null);
   const { addToast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
-  const requestVersion = useRef(0);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     const timer = setTimeout(() => setSearchTerm(filters.search), 300);
     return () => clearTimeout(timer);
@@ -44,7 +44,6 @@ export default function StudentListPage() {
   }, [addToast]);
 
   const load = async (signal) => {
-    const version = ++requestVersion.current;
     setLoading(true);
     try {
       const q = new URLSearchParams({
@@ -52,13 +51,14 @@ export default function StudentListPage() {
         ...Object.fromEntries(Object.entries({ ...filters, search: searchTerm }).filter(([, v]) => v !== ''))
       });
       const r = await api.get(`/incharge/students?${q}`, { signal });
-      if (signal?.aborted || version !== requestVersion.current) return;
+      if (signal.aborted) return;
       setRows(r.data.content || []);
     } catch (e) {
-      if (signal?.aborted || e.code === 'ERR_CANCELED') return;
+      if (signal.aborted) return;
+      setRows([]);
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
     } finally {
-      if (!signal?.aborted && version === requestVersion.current) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -67,7 +67,7 @@ export default function StudentListPage() {
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
-  }, [searchTerm, filters.branch, filters.year, filters.paymentStatus, filters.passStatus, filters.academicYearId, yearsLoaded]);
+  }, [searchTerm, filters.branch, filters.year, filters.paymentStatus, filters.passStatus, filters.academicYearId, yearsLoaded, revision]);
 
   const save = async (form, photo) => {
     try {
@@ -78,7 +78,7 @@ export default function StudentListPage() {
       await api.put(`/incharge/students/${editing.studentId}`, data);
       addToast('Student details updated', 'success');
       setEditing(null);
-      load();
+      setRevision(current => current + 1);
     } catch (e) {
       addToast(e.response?.data?.message || 'Student update failed', 'error');
       throw e;
@@ -142,22 +142,9 @@ export default function StudentListPage() {
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
           />
-          <select
-            className="input-field"
-            value={filters.branch}
-            onChange={(e) => setFilters({ ...filters, branch: e.target.value })}
-          >
-            <option value="">All departments</option>
-            {DEPARTMENTS.map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
-          <select
-            className="input-field"
-            value={filters.year}
-            onChange={(e) => setFilters({ ...filters, year: e.target.value })}
-          >
-            <option value="">All years</option>
-            {[1, 2, 3, 4].map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
+          <StudyFilters branch={filters.branch} studyYear={filters.year}
+            setBranch={branch => setFilters(current => ({ ...current, branch }))}
+            setStudyYear={year => setFilters(current => ({ ...current, year }))} />
           <select
             className="input-field"
             value={filters.paymentStatus}
