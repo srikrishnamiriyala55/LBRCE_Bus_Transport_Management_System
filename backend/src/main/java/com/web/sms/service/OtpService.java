@@ -36,7 +36,7 @@ public class OtpService {
     private final OtpChallengeRepository repository;
     private final TransactionalEmailService emailService;
     private final OfficialBrandingService brandingService;
-    private final boolean enabled;
+    private final boolean enabled; 
     private final String hashSecret;
     private org.springframework.transaction.support.TransactionTemplate transactions;
     @org.springframework.beans.factory.annotation.Autowired
