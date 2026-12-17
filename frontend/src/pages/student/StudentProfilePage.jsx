@@ -8,7 +8,7 @@ const StudentProfilePage = () => {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const { addToast } = useToast();
-  const { photoUrl, photoLoading } = useProtectedPhoto(profile?.photoAvailable ? '/student/profile/photo' : null);
+  const { photoUrl, photoLoading, onPhotoError } = useProtectedPhoto(profile?.photoAvailable ? '/student/profile/photo' : null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,7 +35,7 @@ const StudentProfilePage = () => {
       </div>
       <div className="mb-6 flex items-center gap-4">
         <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-gray-50 text-xs text-gray-500">
-          {photoUrl ? <img src={photoUrl} alt="Student profile" decoding="async" className="h-full w-full object-cover" />
+          {photoUrl ? <img src={photoUrl} alt="Student profile" decoding="async" className="h-full w-full object-cover" onError={onPhotoError} />
             : photoLoading ? <span role="status">Loading photo…</span> : 'Photo unavailable'}
         </div>
         <p className="text-sm text-gray-500">Your registration photo is managed by the transport office.</p>

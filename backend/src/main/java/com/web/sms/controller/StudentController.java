@@ -30,6 +30,8 @@ import java.util.List;
 public class StudentController {
     @org.springframework.beans.factory.annotation.Autowired
     private TransportReadService reads;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProfilePhotoService photos;
 
     private final StudentService studentService;
     private final BusService busService;
@@ -91,20 +93,11 @@ public class StudentController {
     }
 
     @GetMapping("/profile/photo") public ResponseEntity<byte[]> profilePhoto() {
-        var student = studentRepository.findById(getCurrentUser().getId()).orElseThrow(() -> new ResourceNotFoundException("Student not found"));
-        if (student.getPhotoData() == null || student.getPhotoData().length == 0) throw new ResourceNotFoundException("Profile photo not found");
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(student.getPhotoContentType())).body(student.getPhotoData());
+        return photos.student(getCurrentUser().getId());
     }
 
     @GetMapping("/incharge/photo") public ResponseEntity<byte[]> inchargePhoto() {
-        var activeYear = academicYearRepository.findByActiveTrue()
-                .orElseThrow(() -> new ResourceNotFoundException("No active academic year configured"));
-        var allocation = allocationRepository.findByStudentIdAndAcademicYearIdAndStatus(
-                getCurrentUser().getId(), activeYear.getId(), EntityStatus.ACTIVE)
-                .orElseThrow(() -> new ResourceNotFoundException("Assigned bus not found for the active academic year"));
-        var incharge = allocation.getBus().getIncharge();
-        if (incharge == null || incharge.getPhotoData() == null || incharge.getPhotoData().length == 0) throw new ResourceNotFoundException("In-Charge photo not found");
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(incharge.getPhotoContentType())).body(incharge.getPhotoData());
+        return photos.assignedIncharge(getCurrentUser().getId());
     }
 
     @GetMapping("/buses")

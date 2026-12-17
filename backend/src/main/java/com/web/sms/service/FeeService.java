@@ -56,7 +56,7 @@ public class FeeService {
         return reads.fees(null,null,studentId,null);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public FeeResponse recordManualPayment(Long feeId, AdminManualPaymentRequest req, String adminId) {
         Fee fee = feeRepo.findByIdForUpdate(feeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Fee record not found"));
@@ -73,9 +73,7 @@ public class FeeService {
         if (req.getAmount() > remaining) {
             throw new BadRequestException("Payment amount cannot exceed remaining balance of ₹" + remaining);
         }
-        if (paymentRepo.existsByFeeIdAndStatus(fee.getId(), PaymentStatus.INITIATED)) {
-            throw new BadRequestException("An online payment is already in progress for this fee. Complete or reconcile it before recording another payment");
-        }
+        requireNoOpenOnlinePayment(fee.getId());
 
         LocalDateTime now = LocalDateTime.now();
         String receipt = "MAN_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
@@ -106,34 +104,50 @@ public class FeeService {
         return FeeResponse.fromFee(fee);
     }
 
-    @Transactional
-    public void confirmPayment(String orderId, String transactionId, String gatewayResponse) {
-        Payment payment = paymentRepo.findByOrderIdForUpdate(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Payment not found for order: " + orderId));
+    void requireNoOpenOnlinePayment(Long feeId) {
+        if (paymentRepo.existsByFeeIdAndStatusIn(feeId,
+                List.of(PaymentStatus.INITIATED, PaymentStatus.RECONCILIATION_REQUIRED))) {
+            throw new BadRequestException("Complete or reconcile the existing online payment before making another fee change");
+        }
+    }
 
-        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+    // The payment workflow acquires the fee lock before the payment lock.
+    void confirmCapturedPayment(Fee fee, Payment payment, String transactionId, String gatewayResponse,
+            String eventSource, boolean partiallyRefunded) {
+        if (payment.getStatus() == PaymentStatus.SUCCESS || payment.getStatus() == PaymentStatus.REFUNDED) return;
+
+        long currentPaid = fee.getPaidAmount() == null ? 0L : fee.getPaidAmount();
+        long remaining = fee.getTotalAmount() - currentPaid;
+        boolean requiresReview = partiallyRefunded || payment.getAmount() > remaining;
+        boolean newReview = payment.getStatus() != PaymentStatus.RECONCILIATION_REQUIRED;
+        LocalDateTime now = LocalDateTime.now();
+        payment.setTransactionId(transactionId);
+        payment.setGatewayResponse(gatewayResponse);
+        payment.setEventSource(eventSource);
+        if (payment.getPaidAt() == null) payment.setPaidAt(now);
+        payment.setUpdatedAt(now);
+        if (requiresReview) {
+            payment.setStatus(PaymentStatus.RECONCILIATION_REQUIRED);
+            payment.setErrorCode(partiallyRefunded ? "CAPTURE_PARTIALLY_REFUNDED" : "CAPTURE_EXCEEDS_BALANCE");
+            payment.setFailureReason("Razorpay captured this payment. The transport office must reconcile it before it can be credited.");
+            paymentRepo.save(payment);
+            if (newReview) {
+                String message = "Razorpay captured ₹" + payment.getAmount() + " for "
+                        + fee.getStudent().getRollNumber() + ". Reference: " + transactionId
+                        + ". The amount is awaiting reconciliation.";
+                notificationService.createNotification(fee.getStudent().getRollNumber(), "Payment awaiting reconciliation", message, "PAYMENT");
+                notifyActiveAdmins("Payment awaiting reconciliation", message);
+            }
             return;
         }
 
         payment.setStatus(PaymentStatus.SUCCESS);
-        payment.setTransactionId(transactionId != null ? transactionId : "TXN_" + UUID.randomUUID().toString().substring(0, 12));
-        payment.setGatewayResponse(gatewayResponse);
         payment.setFailureReason(null);
         payment.setErrorCode(null);
-        payment.setEventSource("RAZORPAY_VERIFICATION");
-        payment.setPaidAt(LocalDateTime.now());
-        payment.setUpdatedAt(LocalDateTime.now());
         paymentRepo.save(payment);
-
-        Fee fee = feeRepo.findByIdForUpdate(payment.getFee().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Fee record not found"));
-        long currentPaid = fee.getPaidAmount() != null ? fee.getPaidAmount() : 0L;
-        if (currentPaid + payment.getAmount() > fee.getTotalAmount()) {
-            throw new BadRequestException("Payment confirmation would exceed the remaining fee balance");
-        }
         long newPaid = currentPaid + payment.getAmount();
         fee.setPaidAmount(newPaid);
-        fee.setUpdatedAt(LocalDateTime.now());
+        fee.setUpdatedAt(now);
 
         if (newPaid >= fee.getTotalAmount()) {
             fee.setStatus("PAID");
@@ -144,8 +158,24 @@ public class FeeService {
         checkAndGeneratePass(fee);
         feeRepo.save(fee);
 
-        notifyPaymentStakeholders(fee, payment.getAmount(), orderId, "Online fee payment successful");
+        notifyPaymentStakeholders(fee, payment.getAmount(), payment.getOrderId(), "Online fee payment successful");
         publishReceipt(payment, fee);
+    }
+
+    void recordUncreditedRefund(Payment payment, String transactionId, String gatewayResponse, String source) {
+        if (payment.getStatus() == PaymentStatus.SUCCESS || payment.getStatus() == PaymentStatus.REFUNDED) return;
+        payment.setStatus(PaymentStatus.REFUNDED);
+        payment.setTransactionId(transactionId);
+        payment.setGatewayResponse(gatewayResponse);
+        payment.setEventSource(source);
+        payment.setErrorCode(null);
+        payment.setFailureReason(null);
+        payment.setUpdatedAt(LocalDateTime.now());
+        paymentRepo.save(payment);
+        String message = "Razorpay confirmed the full refund of ₹" + payment.getAmount()
+                + " for reference " + transactionId + ". The fee balance was not changed.";
+        notificationService.createNotification(payment.getStudent().getRollNumber(), "Payment refund confirmed", message, "PAYMENT");
+        notifyActiveAdmins("Payment refund confirmed", message);
     }
 
     private void publishReceipt(Payment payment, Fee fee) {
@@ -182,6 +212,10 @@ public class FeeService {
                     .ifPresent(teacherId -> notificationService.createNotification(teacherId, title, message, "PAYMENT"));
         }
 
+        notifyActiveAdmins(title, message);
+    }
+
+    private void notifyActiveAdmins(String title, String message) {
         adminRepo.findAll().stream()
                 .filter(admin -> admin.getStatus() == null || "ACTIVE".equalsIgnoreCase(admin.getStatus()))
                 .forEach(admin -> notificationService.createNotification(admin.getAdminId(), title, message, "PAYMENT"));
@@ -189,28 +223,25 @@ public class FeeService {
 
     @Transactional
     public void checkAndGeneratePass(Fee fee) {
-        double threshold = fee.getTotalAmount() * 0.50;
-        if (fee.getPaidAmount() >= threshold) {
-            fee.setPassEligible(true);
-
-            AcademicYear year = fee.getAcademicYear();
-            Student student = fee.getStudent();
+        AcademicYear year = fee.getAcademicYear();
+        Student student = fee.getStudent();
+        boolean eligible = year != null && year.isActive() && "ACTIVE".equalsIgnoreCase(student.getStatus())
+                && fee.getAllocation() != null
+                && fee.getAllocation().getStatus() == com.web.sms.enums.EntityStatus.ACTIVE
+                && fee.getTotalAmount() > 0 && fee.getPaidAmount() >= fee.getTotalAmount() / 2 + fee.getTotalAmount() % 2;
+        fee.setPassEligible(eligible);
+        if (eligible) {
 
             boolean passExists = passRepo
                     .findByStudentIdAndAcademicYearIdAndStatus(student.getId(), year.getId(), PassStatus.ACTIVE)
                     .isPresent();
 
-            // Paying historical dues must never recreate an expired pass. A new pass is
-            // generated only for the active year and an active allocation.
-            boolean currentActiveAllocation = year != null && year.isActive()
-                    && fee.getAllocation() != null
-                    && fee.getAllocation().getStatus() == com.web.sms.enums.EntityStatus.ACTIVE;
-            if (!passExists && currentActiveAllocation) {
+            if (!passExists) {
                 BusPass pass = new BusPass();
                 pass.setStudent(student);
                 pass.setAllocation(fee.getAllocation());
                 pass.setAcademicYear(year);
-                pass.setPassNumber("LBRCE-PASS-" + year.getYearName().replace("-", "") + "-" + student.getRollNumber());
+                pass.setPassNumber("LBRCE-PASS-" + year.getYearName().replace("-", "") + "-A" + fee.getAllocation().getId());
                 pass.setVerificationToken(UUID.randomUUID().toString());
                 pass.setStatus(PassStatus.ACTIVE);
                 pass.setValidFrom(LocalDate.now());

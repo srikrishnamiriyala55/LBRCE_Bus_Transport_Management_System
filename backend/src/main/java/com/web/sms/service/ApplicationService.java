@@ -21,6 +21,8 @@ import java.util.List;
 public class ApplicationService {
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.BusCapacityService capacity;
+    @org.springframework.beans.factory.annotation.Autowired
+    private FeeService feeService;
 
 
     private final BusApplicationRepository appRepo;
@@ -57,6 +59,10 @@ public class ApplicationService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse submitApplication(Long studentId, BusApplicationRequest req) {
+        AcademicYear year = lockActiveAcademicYear();
+        if (req.getAcademicYearId() != null && !req.getAcademicYearId().equals(year.getId())) {
+            throw new BadRequestException("The academic year changed. Refresh the application form and try again");
+        }
         Student student = studentRepo.findByIdForUpdate(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
 
@@ -68,8 +74,6 @@ public class ApplicationService {
             throw new BadRequestException("A student photo must be recorded by the transport office before applying");
         }
 
-        AcademicYear year = academicYearRepo.findByActiveTrue()
-                .orElseThrow(() -> new BadRequestException("No active academic year found in the system"));
         if (academicDetailsRepo.findByStudentIdAndAcademicYearId(studentId, year.getId()).isEmpty()) {
             throw new BadRequestException("Your academic details are not registered for " + year.getYearName() + ". Contact the transport office before applying.");
         }
@@ -97,10 +101,10 @@ public class ApplicationService {
         }
 
         List<BusApplication> activeApps = appRepo.findByStudentIdAndAcademicYearIdAndStatusIn(
-                studentId, year.getId(), List.of(ApplicationStatus.PENDING, ApplicationStatus.UNDER_REVIEW, ApplicationStatus.APPROVED)
+                studentId, year.getId(), List.of(ApplicationStatus.PENDING, ApplicationStatus.UNDER_REVIEW)
         );
         if (!activeApps.isEmpty()) {
-            throw new BadRequestException("You already have an active or approved application for this academic year");
+            throw new BadRequestException("You already have a pending application for this academic year");
         }
 
         BusApplication app = new BusApplication();
@@ -181,8 +185,9 @@ public class ApplicationService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse updateApplication(Long applicationId,UpdateApplicationRequest req,String actor){
+        AcademicYear year = lockActiveAcademicYear();
         BusApplication app=appRepo.findByIdForUpdate(applicationId).orElseThrow(()->new ResourceNotFoundException("Application not found"));
-        requireActiveAcademicYear(app);
+        requireActiveAcademicYear(app, year);
         if(app.getStatus()!=ApplicationStatus.PENDING&&app.getStatus()!=ApplicationStatus.UNDER_REVIEW)throw new BadRequestException("Only pending applications can be edited");
         Bus bus=busRepo.findById(req.getBusId()).orElseThrow(()->new ResourceNotFoundException("Selected bus not found"));
         BoardingPoints point=boardingPointRepo.findById(req.getBoardingPointId()).orElseThrow(()->new ResourceNotFoundException("Boarding point not found"));
@@ -195,8 +200,9 @@ public class ApplicationService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void deleteApplication(Long applicationId,String actor){
+        AcademicYear year = lockActiveAcademicYear();
         BusApplication app=appRepo.findByIdForUpdate(applicationId).orElseThrow(()->new ResourceNotFoundException("Application not found"));
-        requireActiveAcademicYear(app);
+        requireActiveAcademicYear(app, year);
         if(app.getStatus()==ApplicationStatus.APPROVED||allocationRepo.existsByApplicationId(applicationId))throw new BadRequestException("Approved or allocated applications cannot be deleted");
         ApplicationStatus previous=app.getStatus();app.setStatus(ApplicationStatus.CANCELLED);app.setReviewedAt(LocalDateTime.now());app.setReviewedBy(actor);app.setRemarks("Cancelled by administrator; record retained for audit");appRepo.save(app);auditService.log(actor,"ADMIN","APPLICATION_CANCELLED","BUS_APPLICATION",String.valueOf(applicationId),previous.name(),"CANCELLED","Historical record retained");
     }
@@ -208,12 +214,20 @@ public class ApplicationService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse approveApplication(Long applicationId, String reviewerId, Long authorizedBusId) {
+        AcademicYear year = lockActiveAcademicYear();
+        Long studentId = appRepo.findStudentId(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
+        Student student = studentRepo.findByIdForUpdate(studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
+        if (!"ACTIVE".equalsIgnoreCase(student.getStatus())) {
+            throw new BadRequestException("Student must have an active account before allocation");
+        }
         BusApplication app = appRepo.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
         if (authorizedBusId != null && !app.getBus().getId().equals(authorizedBusId)) {
             throw new com.web.sms.exception.ForbiddenException("This application does not belong to your assigned bus");
         }
-        requireActiveAcademicYear(app);
+        requireActiveAcademicYear(app, year);
 
         if (app.getStatus() == ApplicationStatus.APPROVED) {
             return ApplicationResponse.fromApplication(app);
@@ -223,6 +237,9 @@ public class ApplicationService {
         }
 
         Bus bus = busRepo.findByIdForUpdate(app.getBus().getId()).orElseThrow(() -> new ResourceNotFoundException("Bus not found"));
+        if (authorizedBusId != null && (bus.getIncharge() == null || !reviewerId.equalsIgnoreCase(bus.getIncharge().getTeacherId()))) {
+            throw new com.web.sms.exception.ForbiddenException("The bus is no longer assigned to this in-charge");
+        }
         java.util.Optional<TransportAllocation> existingAllocation = allocationRepo.findActiveForUpdate(
                 app.getStudent().getId(), app.getAcademicYear().getId());
         if (existingAllocation.isPresent()) {
@@ -274,15 +291,18 @@ public class ApplicationService {
         bus.setAvailableSeats(Math.max(0, (bus.getTotalSeats() != null ? bus.getTotalSeats() : 0) - (int) occupiedSeats));
         busRepo.save(bus);
 
-        Fee fee = new Fee();
-        fee.setStudent(app.getStudent());
-        fee.setAcademicYear(app.getAcademicYear());
+        Fee fee = feeRepo.findYearFeeForUpdate(studentId, year.getId()).orElseGet(Fee::new);
+        if (fee.getId() != null) feeService.requireNoOpenOnlinePayment(fee.getId());
+        fee.setStudent(student);
+        fee.setAcademicYear(year);
         fee.setAllocation(savedAllocation);
-        fee.setTotalAmount(app.getBoardingPoint().getFeeAmount() != null ? app.getBoardingPoint().getFeeAmount() : 5000L);
-        fee.setPaidAmount(0L);
-        fee.setStatus("PENDING");
-        fee.setPassEligible(false);
-        fee.setCreatedAt(LocalDateTime.now());
+        Long tariff = app.getBoardingPoint().getFeeAmount();
+        if (tariff == null || tariff <= 0) throw new BadRequestException("The boarding point needs a valid fee before allocation");
+        fee.setTotalAmount(tariff);
+        long paid = fee.getPaidAmount() == null ? 0 : fee.getPaidAmount();
+        fee.setPaidAmount(paid);
+        fee.setStatus(paid >= tariff ? "PAID" : paid > 0 ? "PARTIALLY_PAID" : "PENDING");
+        feeService.checkAndGeneratePass(fee);
         feeRepo.save(fee);
 
         notificationService.createNotification(
@@ -303,12 +323,13 @@ public class ApplicationService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse rejectApplication(Long applicationId, String remarks, String reviewerId, Long authorizedBusId) {
+        AcademicYear year = lockActiveAcademicYear();
         BusApplication app = appRepo.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
         if (authorizedBusId != null && !app.getBus().getId().equals(authorizedBusId)) {
             throw new com.web.sms.exception.ForbiddenException("This application does not belong to your assigned bus");
         }
-        requireActiveAcademicYear(app);
+        requireActiveAcademicYear(app, year);
 
         if (app.getStatus() != ApplicationStatus.PENDING && app.getStatus() != ApplicationStatus.UNDER_REVIEW) {
             throw new BadRequestException("Only pending applications can be rejected");
@@ -339,9 +360,12 @@ public class ApplicationService {
         return appRepo.searchForIncharge(busId,academicYearId,status,pageable).map(ApplicationResponse::fromApplication);
     }
 
-    private void requireActiveAcademicYear(BusApplication application) {
-        AcademicYear active = academicYearRepo.findByActiveTrue()
+    private AcademicYear lockActiveAcademicYear() {
+        return academicYearRepo.lockActiveYear()
                 .orElseThrow(() -> new BadRequestException("No active academic year is configured"));
+    }
+
+    private void requireActiveAcademicYear(BusApplication application, AcademicYear active) {
         if (application.getAcademicYear() == null || !active.getId().equals(application.getAcademicYear().getId())) {
             throw new BadRequestException("Historical applications are read-only. Actions are allowed only for " + active.getYearName());
         }

@@ -7,7 +7,7 @@ import Modal from '../../components/common/Modal';
 import { CreditCard, ShieldCheck } from 'lucide-react';
 import DataTable from '../../components/common/DataTable';
 import { formatINR } from '../../utils/currency';
-import { apiMessage, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 
 const FeeViewPage = () => {
   const [fees, setFees] = useState([]);
@@ -76,12 +76,12 @@ const FeeViewPage = () => {
         },
         onSuccess: async response => {
           try {
-            await api.post('/student/payments/verify', {
+            const { data: payment } = await api.post('/student/payments/verify', {
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature
             });
-            addToast('Payment verified successfully. Your fee balance has been updated.', 'success');
+            notifyPaymentOutcome(addToast, payment);
             setPayModalOpen(false);
             setSelectedFee(null);
             setAmountToPay('');
@@ -143,15 +143,15 @@ const FeeViewPage = () => {
           <p className="text-sm text-gray-500 mt-1">Once your bus application is approved by the incharge, your semester fee will be assigned here.</p>
         </div>
       ) : (
-        visibleFees.map((fee, index) => (
+        visibleFees.map(fee => (
           <div key={fee.id} className="card space-y-4">
             <div className="flex flex-wrap justify-between items-start gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold text-blue-900">Academic Year: {fee.academicYear}</h3>
-                  {!academicYear && index === 0
-                    ? <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">Newest fee</span>
-                    : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Previous-year fee</span>}
+                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                    {fee.currentAllocation ? 'Current bus fee' : fee.currentAcademicYear ? 'Previous allocation · this year' : 'Previous-year fee'}
+                  </span>
                 </div>
                 <p className="text-sm text-gray-600">Total Approved Fee: ₹{fee.totalAmount}</p>
               </div>
@@ -178,7 +178,7 @@ const FeeViewPage = () => {
               </div>
               <div className="flex justify-between text-xs text-gray-500">
                 <span>{fee.paidPercentage?.toFixed(1) || 0}% Paid</span>
-                <span>(Pass auto-generates at 50% paid: ₹{fee.totalAmount * 0.5})</span>
+                {fee.currentAllocation && <span>Pass eligible at {formatINR(Math.ceil(fee.totalAmount / 2))} paid</span>}
               </div>
             </div>
 
@@ -188,7 +188,7 @@ const FeeViewPage = () => {
                   onClick={() => handleOpenPayment(fee)}
                   className="btn-primary flex items-center gap-2"
                 >
-                  <CreditCard size={18} /> Pay {(!academicYear && index > 0) ? 'Previous-Year' : 'Transport'} Fee (₹{fee.remainingAmount})
+                  <CreditCard size={18} /> Pay {fee.currentAllocation ? 'Current Fee' : 'Outstanding Balance'} (₹{fee.remainingAmount})
                 </button>
               </div>
             ) : (

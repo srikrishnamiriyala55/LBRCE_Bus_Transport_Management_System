@@ -99,3 +99,54 @@ for (const section of ['students', 'applications', 'fees', 'passes', 'transfers'
     await expect(page.getByRole('searchbox')).toBeVisible();
   });
 }
+
+test('admin checks an uncredited payment and sees a verified refund in the ledger', async ({ page }) => {
+  let verified = false;
+  const payment = {
+    id: 7, orderId: 'order_test', transactionId: 'pay_test', gatewayName: 'RAZORPAY',
+    amount: 1000, rollNumber: 'STU001', academicYear: '2025-26',
+  };
+  await page.route('**/api/admin/academic-years', route =>
+    route.fulfill({ json: [{ id: 1, yearName: '2025-26', active: true }] }));
+  await page.route('**/api/admin/payments?*', route => route.fulfill({ json: [{
+    ...payment, status: verified ? 'REFUNDED' : 'RECONCILIATION_REQUIRED',
+  }] }));
+  await page.route('**/api/admin/payments/order_test/reconcile', route => {
+    expect(route.request().method()).toBe('POST');
+    verified = true;
+    return route.fulfill({ json: { ...payment, status: 'REFUNDED' } });
+  });
+
+  await page.goto('/admin/payments');
+  await expect(page.getByRole('row', { name: /STU001.*RECONCILIATION REQUIRED/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Check Razorpay' }).click();
+  await expect(page.getByText('Razorpay confirmed the full refund.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('row', { name: /STU001.*REFUNDED/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Check Razorpay' })).toHaveCount(0);
+});
+
+test('student records append on the same page and searches start from the first matching chunk', async ({ page }) => {
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] }));
+  await page.route('**/api/admin/students?*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('search') === 'LAST') {
+      expect(query.get('offset')).toBe('0');
+      return route.fulfill({ json: [{ id: 8000, rollNumber: 'LAST', name: 'Last Student' }] });
+    }
+    if (query.get('offset') === '250') {
+      return route.fulfill({ json: [{ id: 251, rollNumber: 'S251', name: 'Next Student' }] });
+    }
+    return route.fulfill({
+      headers: { 'X-Next-Offset': '250' },
+      json: [{ id: 1, rollNumber: 'S001', name: 'First Student' }]
+    });
+  });
+  await page.goto('/admin/students');
+  await expect(page.getByText('First Student', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Load more records' }).click();
+  await expect(page.getByText('Next Student', { exact: true })).toBeVisible();
+  await expect(page.getByText('First Student', { exact: true })).toBeVisible();
+  await page.getByRole('searchbox').fill('LAST');
+  await expect(page.getByText('Last Student', { exact: true })).toBeVisible();
+  await expect(page.getByText('First Student', { exact: true })).toHaveCount(0);
+});

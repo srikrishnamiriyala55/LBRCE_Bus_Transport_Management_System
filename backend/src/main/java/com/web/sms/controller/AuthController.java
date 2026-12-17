@@ -43,8 +43,10 @@ public class AuthController {
 
     @PostMapping("/register/student")
     public ResponseEntity<StudentProfileResponse> registerStudent(
-            @Valid @RequestPart("student") StudentRegistrationRequest request, @RequestPart("photo") org.springframework.web.multipart.MultipartFile photo) {
-        return ResponseEntity.status(201).body(authService.registerStudent(request, photo));
+            @Valid @RequestPart("student") StudentRegistrationRequest request,
+            @RequestPart("photo") org.springframework.web.multipart.MultipartFile photo,
+            @RequestPart(value = "collegeId", required = false) org.springframework.web.multipart.MultipartFile collegeId) {
+        return ResponseEntity.status(201).body(authService.registerStudent(request, photo, collegeId));
     }
 
     @PostMapping("/registration-otp/send") public Map<String, Boolean> sendRegistrationOtp(@Valid @RequestBody OtpRequest request) { authService.sendRegistrationOtp(request.getEmail()); return Map.of("success", true); }

@@ -104,6 +104,8 @@ public class AdminController {
     private com.web.sms.service.TransportReadService reads;
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.BusCapacityService capacity;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.ProfilePhotoService photos;
 
 
     private final AdminService adminService;
@@ -342,14 +344,30 @@ public class AdminController {
     public Incharge updateIncharge(@PathVariable Long id, @Valid @RequestBody CreateInchargeRequest req) {
         Incharge i=inchargeService.updateIncharge(id, req);auditService.log(getCurrentUser().getUsername(),"ADMIN","INCHARGE_UPDATED","INCHARGE",String.valueOf(id),null,i.getTeacherId(),null);return i;
     }
-    @GetMapping("/incharges/{id}/photo") public ResponseEntity<byte[]> inchargePhoto(@PathVariable Long id){Incharge i=inchargeService.getInchargeById(id);if(i.getPhotoData()==null||i.getPhotoData().length==0)throw new ResourceNotFoundException("In-Charge photo not found");return ResponseEntity.ok().contentType(MediaType.parseMediaType(i.getPhotoContentType()==null?MediaType.APPLICATION_OCTET_STREAM_VALUE:i.getPhotoContentType())).body(i.getPhotoData());}
-    @PutMapping(value="/incharges/{id}/photo",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) @Transactional public Map<String,Boolean> uploadInchargePhoto(@PathVariable Long id,@RequestPart("photo") MultipartFile photo) throws java.io.IOException {if(photo==null||photo.isEmpty()||photo.getSize()>2L*1024*1024)throw new com.web.sms.exception.BadRequestException("Photo must be a JPEG or PNG image up to 2 MB");byte[] bytes=photo.getBytes();boolean jpeg=bytes.length>=3&&(bytes[0]&0xff)==0xff&&(bytes[1]&0xff)==0xd8&&(bytes[2]&0xff)==0xff;boolean png=bytes.length>=8&&(bytes[0]&0xff)==0x89&&bytes[1]==0x50&&bytes[2]==0x4e&&bytes[3]==0x47;if(!jpeg&&!png)throw new com.web.sms.exception.BadRequestException("Photo must be a valid JPEG or PNG image");Incharge i=inchargeService.getInchargeById(id);i.setPhotoData(bytes);i.setPhotoContentType(jpeg?MediaType.IMAGE_JPEG_VALUE:MediaType.IMAGE_PNG_VALUE);auditService.log(getCurrentUser().getUsername(),"ADMIN","INCHARGE_PHOTO_UPDATED","INCHARGE",String.valueOf(id),null,i.getTeacherId(),null);return Map.of("photoAvailable",true);}
+    @GetMapping("/incharges/{id}/photo")
+    public ResponseEntity<byte[]> inchargePhoto(@PathVariable Long id) {
+        return photos.incharge(id);
+    }
+
+    @PutMapping(value="/incharges/{id}/photo", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public Map<String,Boolean> uploadInchargePhoto(@PathVariable Long id, @RequestPart("photo") MultipartFile photo) {
+        var image = com.web.sms.service.UploadedImage.read(photo, "In-charge photo");
+        Incharge incharge = inchargeService.getInchargeById(id);
+        incharge.setPhotoData(image.bytes());
+        incharge.setPhotoContentType(image.contentType());
+        auditService.log(getCurrentUser().getUsername(), "ADMIN", "INCHARGE_PHOTO_UPDATED", "INCHARGE",
+                String.valueOf(id), null, incharge.getTeacherId(), null);
+        return Map.of("photoAvailable", true);
+    }
 
     @GetMapping({"/students", "/students/all"})
-    public List<StudentProfileResponse> getStudents(@RequestParam(required = false) String search,
+    public ResponseEntity<List<StudentProfileResponse>> getStudents(@RequestParam(required = false) String search,
                                                     @RequestParam(required = false) String branch,
-                                                    @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) Integer studyYear) {
-        Long selected=academicYearId!=null?academicYearId:reads.activeYearId(); return reads.students(search,branch,selected,studyYear);
+                                                    @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) Integer studyYear,
+                                                    @RequestParam(required=false) Long offset) {
+        Long selected = academicYearId != null ? academicYearId : reads.activeYearId();
+        return RecordChunk.response(reads.studentChunk(search,branch,selected,studyYear,offset),offset);
     }
 
     @PostMapping(value="/students",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -369,11 +387,7 @@ public class AdminController {
 
     @GetMapping("/students/{id}/photo")
     public ResponseEntity<byte[]> getStudentPhoto(@PathVariable Long id) {
-        Student st = studentRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Student not found"));
-        if (st.getPhotoData() == null || st.getPhotoData().length == 0) throw new ResourceNotFoundException("Student photo not found");
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(st.getPhotoContentType() == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : st.getPhotoContentType()))
-                .body(st.getPhotoData());
+        return photos.student(id);
     }
 
     @GetMapping("/students/{id}/academic-history")
@@ -391,10 +405,11 @@ public class AdminController {
     }
 
     @GetMapping({"/applications", "/applications/all"})
-    public List<ApplicationResponse> getApplications(@RequestParam(required = false) String search,
+    public ResponseEntity<List<ApplicationResponse>> getApplications(@RequestParam(required = false) String search,
                                                      @RequestParam(required = false) ApplicationStatus status,
-                                                     @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) String branch, @RequestParam(required=false) Integer studyYear) {
-        return reads.applications(academicYearId,null,null,status==null?null:status.name(),search,branch,studyYear);
+                                                     @RequestParam(required = false) Long academicYearId, @RequestParam(required=false) String branch,
+                                                     @RequestParam(required=false) Integer studyYear, @RequestParam(required=false) Long offset) {
+        return RecordChunk.response(reads.applicationChunk(academicYearId,null,status==null?null:status.name(),search,branch,studyYear,null,offset),offset);
     }
 
     private String safe(String value) { return value == null ? "" : value; }
@@ -430,9 +445,12 @@ public class AdminController {
     @GetMapping("/applications/{id}/student-photo")
     public ResponseEntity<byte[]> getApplicationStudentPhoto(@PathVariable Long id) {
         BusApplication app = applicationRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Application not found"));
-        Student st = app.getStudent();
-        if (st.getPhotoData() == null || st.getPhotoData().length == 0) throw new ResourceNotFoundException("Student photo not found");
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(st.getPhotoContentType() == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : st.getPhotoContentType())).body(st.getPhotoData());
+        return photos.student(app.getStudent().getId());
+    }
+
+    @GetMapping("/applications/{id}/college-id")
+    public ResponseEntity<byte[]> getApplicationCollegeId(@PathVariable Long id) {
+        return photos.collegeIdForApplication(id, getCurrentUser());
     }
 
     @GetMapping({"/fees", "/fees/all"})
@@ -469,6 +487,11 @@ public class AdminController {
     }
     @GetMapping("/transfers/summary") public Map<String, Long> transferSummary(){Map<String,Long> summary=new LinkedHashMap<>();summary.put("total",transferRepo.count());summary.put("accepted",transferRepo.countByStatus(TransferStatus.TRANSFER_COMPLETED));summary.put("rejected",transferRepo.countByStatus(TransferStatus.OLD_INCHARGE_REJECTED)+transferRepo.countByStatus(TransferStatus.NEW_INCHARGE_REJECTED));return summary;}
     @PostMapping("/transfers/{id}/approve") public TransferResponse approveTransfer(@PathVariable Long id){return transferService.approveByAdmin(id,getCurrentUser().getUsername());}
+
+    @PostMapping("/payments/{orderId}/reconcile")
+    public PaymentResponse reconcilePayment(@PathVariable String orderId) {
+        return razorpayPaymentService.reconcileOrder(orderId);
+    }
 
     @GetMapping("/payments")
     public List<PaymentResponse> payments(@RequestParam(required = false) Long academicYearId,
@@ -527,7 +550,12 @@ public class AdminController {
     public DashboardResponse getSummaryReport() {
         return adminService.getDashboard();
     }
-    @GetMapping("/reports/students") public List<TransportReportRow> studentReport(@ModelAttribute TransportReportFilter filter){return reportService.report(null,filter,Pageable.unpaged()).getContent();}
+    @GetMapping("/reports/students")
+    public Object studentReport(@ModelAttribute TransportReportFilter filter, @RequestParam(defaultValue="true") boolean unpaged, Pageable pageable) {
+        if (unpaged) return reportService.report(null,filter,Pageable.unpaged()).getContent();
+        var size = Math.min(250, pageable.getPageSize());
+        return reportService.report(null, filter, org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), size));
+    }
     @GetMapping("/reports/students/export/{format}") public ResponseEntity<byte[]> exportStudentReport(@PathVariable String format,@ModelAttribute TransportReportFilter filter){return reportDownload(format,filter,null,"LBRCE College Transport Report");}
     private ResponseEntity<byte[]> reportDownload(String format,TransportReportFilter filter,Long busId,String title){boolean excel="excel".equalsIgnoreCase(format)||"xlsx".equalsIgnoreCase(format);boolean pdf="pdf".equalsIgnoreCase(format);if(!excel&&!pdf)throw new com.web.sms.exception.BadRequestException("Export format must be excel or pdf");byte[] body=excel?reportService.excel(busId,filter,title):reportService.pdf(busId,filter,title);String ext=excel?"xlsx":"pdf";MediaType type=excel?MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"):MediaType.APPLICATION_PDF;return ResponseEntity.ok().contentType(type).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=transport-report."+ext).body(body);}
     private EntityStatus parseEntityStatus(String s){try{return EntityStatus.valueOf(s.toUpperCase());}catch(Exception e){throw new com.web.sms.exception.BadRequestException("Invalid status");}}

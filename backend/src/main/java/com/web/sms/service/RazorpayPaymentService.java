@@ -21,6 +21,7 @@ import com.web.sms.repository.BusInchargeAssignmentRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -37,7 +38,10 @@ import java.util.UUID;
 
 @Service
 public class RazorpayPaymentService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private TransportReadService reads;
     private static final String CURRENCY = "INR";
+    private record LockedOrder(Fee fee, Payment payment) {}
     private final FeeRepository feeRepository;
     private final PaymentRepository paymentRepository;
     private final FeeService feeService;
@@ -70,7 +74,7 @@ public class RazorpayPaymentService {
         this.razorpayClient = com.web.sms.config.OutboundHttpClients.create(baseUrl,connectMs,readMs);
     }
 
-    @Transactional(noRollbackFor = BadRequestException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BadRequestException.class)
     public RazorpayOrderResponse createOrder(Long studentId, PaymentRequest request) {
         requireApiCredentials();
         Fee fee = feeRepository.findByIdForUpdate(request.getFeeId())
@@ -118,7 +122,7 @@ public class RazorpayPaymentService {
         return checkoutResponse(paymentRepository.save(payment), fee.getStudent(), fee);
     }
 
-    @Transactional(noRollbackFor = BadRequestException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BadRequestException.class)
     public RazorpayOrderResponse createStaffOrder(Long actorId, Role role, PaymentRequest request) {
         requireApiCredentials();
         if (role != Role.ADMIN && role != Role.INCHARGE) throw new ForbiddenException("Staff payment access is required");
@@ -128,47 +132,62 @@ public class RazorpayPaymentService {
         return createOrReuseOrder(fee, request.getAmount());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PaymentResponse recordStudentAttempt(Long studentId, PaymentAttemptUpdateRequest request) {
-        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getOrderId())
-                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
+        Payment payment = requireOrder(request.getOrderId()).payment();
         if (!payment.getStudent().getId().equals(studentId)) throw new ForbiddenException("Unauthorized payment update attempt");
         return recordAttemptOutcome(payment, request);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PaymentResponse recordStaffAttempt(Long actorId, Role role, PaymentAttemptUpdateRequest request) {
         if (role != Role.ADMIN && role != Role.INCHARGE) throw new ForbiddenException("Staff payment access is required");
-        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getOrderId())
-                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
-        requireStaffFeeAccess(actorId, role, payment.getFee());
-        return recordAttemptOutcome(payment, request);
+        LockedOrder order = requireOrder(request.getOrderId());
+        requireStaffFeeAccess(actorId, role, order.fee());
+        return recordAttemptOutcome(order.payment(), request);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PaymentResponse verifyCheckout(Long studentId, RazorpayVerificationRequest request) {
         requireApiCredentials();
-        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getRazorpayOrderId())
-                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
+        LockedOrder order = requireOrder(request.getRazorpayOrderId());
+        Payment payment = order.payment();
         if (!payment.getStudent().getId().equals(studentId)) throw new ForbiddenException("Unauthorized payment verification attempt");
-        if (payment.getStatus() == PaymentStatus.SUCCESS) return PaymentResponse.fromPayment(payment);
-
-        return verifyPayment(payment, request);
+        return verifyPayment(order, request);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PaymentResponse verifyStaffCheckout(Long actorId, Role role, RazorpayVerificationRequest request) {
         requireApiCredentials();
         if (role != Role.ADMIN && role != Role.INCHARGE) throw new ForbiddenException("Staff payment access is required");
-        Payment payment = paymentRepository.findByOrderIdForUpdate(request.getRazorpayOrderId())
+        LockedOrder order = requireOrder(request.getRazorpayOrderId());
+        requireStaffFeeAccess(actorId, role, order.fee());
+        return verifyPayment(order, request);
+    }
+
+    private LockedOrder requireOrder(String orderId) {
+        Long feeId = paymentRepository.findFeeIdByOrderId(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
-        requireStaffFeeAccess(actorId, role, payment.getFee());
-        if (payment.getStatus() == PaymentStatus.SUCCESS) return PaymentResponse.fromPayment(payment);
-        return verifyPayment(payment, request);
+        return lockOrder(orderId, feeId);
+    }
+
+    private LockedOrder lockOrder(String orderId, Long feeId) {
+        Fee fee = feeRepository.findByIdForUpdate(feeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Fee record not found"));
+        Payment payment = paymentRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment order not found"));
+        return new LockedOrder(fee, payment);
     }
 
     private RazorpayOrderResponse createOrReuseOrder(Fee fee, Long amount) {
+        if ("GRADUATED".equalsIgnoreCase(fee.getStudent().getStatus()) && fee.getAcademicYear() != null
+                && fee.getAcademicYear().isActive()) {
+            throw new BadRequestException("Graduates can pay fees from previous academic years");
+        }
         validateAmount(fee, amount);
+        if (paymentRepository.existsByFeeIdAndStatus(fee.getId(), PaymentStatus.RECONCILIATION_REQUIRED)) {
+            throw new BadRequestException("An earlier payment for this fee is awaiting reconciliation");
+        }
         var existing = paymentRepository.findFirstByFeeIdAndStatusOrderByCreatedAtDesc(fee.getId(), PaymentStatus.INITIATED);
         if (existing.isPresent()) {
             Payment previous = existing.get();
@@ -179,57 +198,106 @@ public class RazorpayPaymentService {
         return createNewOrder(fee, amount);
     }
 
-    private PaymentResponse verifyPayment(Payment payment, RazorpayVerificationRequest request) {
+    private PaymentResponse verifyPayment(LockedOrder order, RazorpayVerificationRequest request) {
+        Payment payment = order.payment();
         String signedPayload = payment.getOrderId() + "|" + request.getRazorpayPaymentId();
         if (!verifyHmac(signedPayload, request.getRazorpaySignature(), keySecret)) {
             throw new BadRequestException("Payment signature verification failed");
         }
+        if (payment.getStatus().hasConfirmedCapture()) return PaymentResponse.fromPayment(payment);
 
         JsonNode gatewayPayment = fetchPayment(request.getRazorpayPaymentId());
-        verifyGatewayPayment(payment, gatewayPayment);
+        verifyGatewayPayment(payment, gatewayPayment, request.getRazorpayPaymentId());
         if ("authorized".equalsIgnoreCase(gatewayPayment.path("status").asText())) {
+            validateAmount(order.fee(), payment.getAmount());
             gatewayPayment = capturePayment(request.getRazorpayPaymentId(), toPaise(payment.getAmount()));
+            verifyGatewayPayment(payment, gatewayPayment, request.getRazorpayPaymentId());
         }
-        if (!"captured".equalsIgnoreCase(gatewayPayment.path("status").asText())) {
-            throw new BadRequestException("Payment has not been captured by Razorpay");
-        }
-
-        feeService.confirmPayment(payment.getOrderId(), request.getRazorpayPaymentId(), gatewayPayment.toString());
-        return PaymentResponse.fromPayment(paymentRepository.findByOrderId(payment.getOrderId()).orElse(payment));
+        postGatewayOutcome(order, gatewayPayment, gatewayPayment.toString(), "RAZORPAY_VERIFICATION");
+        return PaymentResponse.fromPayment(payment);
     }
 
     private void requireStaffFeeAccess(Long actorId, Role role, Fee fee) {
         if (role == Role.ADMIN) return;
-        if (fee.getAllocation() == null || fee.getAllocation().getBus() == null || fee.getAcademicYear() == null
-                || busInchargeAssignmentRepository.findByBusIdAndInchargeIdAndAcademicYearId(
-                        fee.getAllocation().getBus().getId(), actorId, fee.getAcademicYear().getId()).isEmpty()) {
+        if (!reads.canManageFee(fee.getId(), actorId)) {
             throw new ForbiddenException("This fee does not belong to a bus you managed in that academic year");
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void processWebhook(String rawBody, String signature) {
         if (!StringUtils.hasText(webhookSecret)) throw new IllegalStateException("Razorpay webhook secret is not configured");
         if (!verifyHmac(rawBody, signature, webhookSecret)) throw new ForbiddenException("Invalid Razorpay webhook signature");
+        JsonNode event;
         try {
-            JsonNode event = objectMapper.readTree(rawBody);
-            String eventType = event.path("event").asText();
-            JsonNode gatewayPayment = event.path("payload").path("payment").path("entity");
-            if (gatewayPayment.isMissingNode() || gatewayPayment.isEmpty()) return;
-            String orderId = gatewayPayment.path("order_id").asText();
-            if (!StringUtils.hasText(orderId)) return;
-            Payment payment = paymentRepository.findByOrderIdForUpdate(orderId).orElse(null);
-            if (payment == null) return; // Ignore unrelated Razorpay account traffic.
-            verifyGatewayPayment(payment, gatewayPayment);
-            if ("payment.captured".equals(eventType) || "order.paid".equals(eventType)) {
-                feeService.confirmPayment(orderId, gatewayPayment.path("id").asText(), rawBody);
-            } else if ("payment.failed".equals(eventType) && payment.getStatus() != PaymentStatus.SUCCESS) {
-                markFailed(payment, rawBody, gatewayPayment);
-            }
-        } catch (BadRequestException | ForbiddenException exception) {
-            throw exception;
-        } catch (Exception exception) {
+            event = objectMapper.readTree(rawBody);
+        } catch (tools.jackson.core.JacksonException exception) {
             throw new BadRequestException("Invalid Razorpay webhook payload");
+        }
+        String eventType = event.path("event").asText();
+        boolean captureEvent = "payment.captured".equals(eventType) || "order.paid".equals(eventType);
+        if (!captureEvent && !"payment.failed".equals(eventType)) return;
+        JsonNode gatewayPayment = event.path("payload").path("payment").path("entity");
+        String orderId = gatewayPayment.path("order_id").asText();
+        if (!StringUtils.hasText(orderId)) return;
+        Long feeId = paymentRepository.findFeeIdByOrderId(orderId).orElse(null);
+        if (feeId == null) return; // Ignore unrelated Razorpay account traffic.
+        LockedOrder order = lockOrder(orderId, feeId);
+        Payment payment = order.payment();
+        if (payment.getStatus().hasConfirmedCapture()) return;
+        verifyGatewayPayment(payment, gatewayPayment, gatewayPayment.path("id").asText());
+        if (captureEvent) postGatewayOutcome(order, gatewayPayment, rawBody, "RAZORPAY_WEBHOOK");
+        else markFailed(payment, rawBody, gatewayPayment);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PaymentResponse reconcileOrder(String orderId) {
+        requireApiCredentials();
+        LockedOrder order = requireOrder(orderId);
+        Payment payment = order.payment();
+        if (!"RAZORPAY".equals(payment.getGatewayName()) || "ORDER_CREATION".equals(payment.getEventSource())) {
+            throw new BadRequestException("This record has no Razorpay order to reconcile");
+        }
+        if (payment.getStatus() == PaymentStatus.SUCCESS || payment.getStatus() == PaymentStatus.REFUNDED) {
+            return PaymentResponse.fromPayment(payment);
+        }
+
+        JsonNode payments;
+        try {
+            payments = razorpayClient.get().uri("/v1/orders/{id}/payments", orderId)
+                    .headers(headers -> headers.setBasicAuth(keyId, keySecret))
+                    .retrieve().body(JsonNode.class);
+        } catch (RestClientException exception) {
+            throw new BadRequestException("Unable to retrieve payments for this Razorpay order");
+        }
+        JsonNode gatewayPayment = null;
+        if (payments != null) {
+            for (JsonNode candidate : payments.path("items")) {
+                String status = candidate.path("status").asText();
+                if (!"captured".equals(status) && !"refunded".equals(status)) continue;
+                String candidateId = candidate.path("id").asText();
+                if (payment.getStatus() == PaymentStatus.RECONCILIATION_REQUIRED
+                        && !candidateId.equals(payment.getTransactionId())) continue;
+                verifyGatewayPayment(payment, candidate, candidateId);
+                if (gatewayPayment != null) throw new BadRequestException("Multiple settled payments require review in Razorpay");
+                gatewayPayment = candidate;
+            }
+        }
+        if (gatewayPayment == null) throw new BadRequestException("Razorpay has no captured or refunded payment for this order");
+        postGatewayOutcome(order, gatewayPayment, gatewayPayment.toString(), "RAZORPAY_RECONCILIATION");
+        return PaymentResponse.fromPayment(payment);
+    }
+
+    private void postGatewayOutcome(LockedOrder order, JsonNode gatewayPayment, String gatewayResponse, String source) {
+        String status = gatewayPayment.path("status").asText();
+        String transactionId = gatewayPayment.path("id").asText();
+        long refunded = gatewayPayment.path("amount_refunded").asLong(0L);
+        if ("refunded".equals(status) && refunded == toPaise(order.payment().getAmount())) {
+            feeService.recordUncreditedRefund(order.payment(), transactionId, gatewayResponse, source);
+        } else if ("captured".equals(status)) {
+            feeService.confirmCapturedPayment(order.fee(), order.payment(), transactionId, gatewayResponse, source, refunded > 0);
+        } else {
+            throw new BadRequestException("Payment has not been captured or fully refunded by Razorpay");
         }
     }
 
@@ -257,8 +325,10 @@ public class RazorpayPaymentService {
         }
     }
 
-    private void verifyGatewayPayment(Payment local, JsonNode gateway) {
+    private void verifyGatewayPayment(Payment local, JsonNode gateway, String expectedPaymentId) {
         if (gateway == null
+                || !StringUtils.hasText(expectedPaymentId)
+                || !expectedPaymentId.equals(gateway.path("id").asText())
                 || !local.getOrderId().equals(gateway.path("order_id").asText())
                 || toPaise(local.getAmount()) != gateway.path("amount").asLong()
                 || !CURRENCY.equalsIgnoreCase(gateway.path("currency").asText())) {
@@ -292,7 +362,7 @@ public class RazorpayPaymentService {
     }
 
     private void markFailed(Payment payment, String response, JsonNode gatewayPayment) {
-        if (payment.getStatus() == PaymentStatus.SUCCESS) return;
+        if (payment.getStatus().hasConfirmedCapture()) return;
         payment.setStatus(PaymentStatus.FAILED);
         payment.setGatewayResponse(response);
         payment.setTransactionId(gatewayPayment.path("id").asText(null));
@@ -304,7 +374,7 @@ public class RazorpayPaymentService {
     }
 
     private PaymentResponse recordAttemptOutcome(Payment payment, PaymentAttemptUpdateRequest request) {
-        if (payment.getStatus() == PaymentStatus.SUCCESS) return PaymentResponse.fromPayment(payment);
+        if (payment.getStatus().hasConfirmedCapture()) return PaymentResponse.fromPayment(payment);
         if (payment.getStatus() == PaymentStatus.FAILED || payment.getStatus() == PaymentStatus.CANCELLED) {
             return PaymentResponse.fromPayment(payment);
         }

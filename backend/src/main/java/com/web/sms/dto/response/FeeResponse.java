@@ -12,6 +12,8 @@ public class FeeResponse {
     private double paidPercentage;
     private String status;
     private boolean passEligible;
+    private boolean currentAllocation;
+    private boolean currentAcademicYear;
     private String rollNumber;
     private String studentName;
     private LocalDateTime createdAt;
@@ -27,7 +29,10 @@ public class FeeResponse {
         }
         r.setTotalAmount(f.getTotalAmount());
         r.setPaidAmount(f.getPaidAmount());
-        r.setRemainingAmount(f.getTotalAmount() - (f.getPaidAmount() != null ? f.getPaidAmount() : 0L));
+        r.setRemainingAmount(Math.max(0, f.getTotalAmount() - (f.getPaidAmount() != null ? f.getPaidAmount() : 0L)));
+        r.setCurrentAcademicYear(f.getAcademicYear() != null && f.getAcademicYear().isActive());
+        r.setCurrentAllocation(r.isCurrentAcademicYear() && f.getAllocation() != null
+                && f.getAllocation().getStatus() == com.web.sms.enums.EntityStatus.ACTIVE);
         r.setPaidPercentage(f.getPaidPercentage());
         r.setStatus(f.getStatus());
         r.setPassEligible(f.isPassEligible());
@@ -52,6 +57,10 @@ public class FeeResponse {
     public void setStatus(String status) { this.status = status; }
     public boolean isPassEligible() { return passEligible; }
     public void setPassEligible(boolean passEligible) { this.passEligible = passEligible; }
+    public boolean isCurrentAllocation() { return currentAllocation; }
+    public void setCurrentAllocation(boolean currentAllocation) { this.currentAllocation = currentAllocation; }
+    public boolean isCurrentAcademicYear() { return currentAcademicYear; }
+    public void setCurrentAcademicYear(boolean currentAcademicYear) { this.currentAcademicYear = currentAcademicYear; }
     public String getRollNumber() { return rollNumber; }
     public void setRollNumber(String rollNumber) { this.rollNumber = rollNumber; }
     public String getStudentName() { return studentName; }

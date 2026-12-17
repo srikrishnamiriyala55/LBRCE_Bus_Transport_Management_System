@@ -34,6 +34,8 @@ export default function AdminApplicationsPage() {
   const [buses, setBuses] = useState([]);
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [nextOffset, setNextOffset] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   // Initialize status from URL search params (e.g. ?status=PENDING from dashboard click)
   const [status, setStatus] = useState(() => searchParams.get('status') || '');
   const [branch, setBranch] = useState('');
@@ -106,18 +108,21 @@ export default function AdminApplicationsPage() {
     }
   };
 
-  const load = useCallback(async (signal) => {
+  const load = useCallback(async (signal, offset = 0) => {
     const version = ++requestVersion.current;
-    setLoading(true);
+    setLoading(offset === 0);
+    setLoadingMore(offset > 0);
     try {
       const response = await api.get('/admin/applications', {
           signal,
-          params: { search: debouncedSearch.trim() || undefined, status: status || undefined,
+          params: { offset, search: debouncedSearch.trim() || undefined, status: status || undefined,
             academicYearId: academicYearId || undefined, branch: branch || undefined, studyYear: studyYear || undefined },
         });
       if (signal?.aborted || version !== requestVersion.current) return;
       const data = response.data;
-      setRows(Array.isArray(data) ? data : (data?.content || []));
+      const records = Array.isArray(data) ? data : (data?.content || []);
+      setRows(previous => offset === 0 ? records : [...previous, ...records]);
+      setNextOffset(Number(response.headers['x-next-offset']) || null);
       setLoading(false);
     } catch (error) {
       if (signal?.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
@@ -125,6 +130,8 @@ export default function AdminApplicationsPage() {
       }
       addToast(error?.response?.data?.message || 'Failed to load applications', 'error');
       if (version === requestVersion.current) setLoading(false);
+    } finally {
+      if (version === requestVersion.current) setLoadingMore(false);
     }
   }, [status, debouncedSearch, academicYearId, branch, studyYear, addToast]);
 
@@ -224,7 +231,7 @@ export default function AdminApplicationsPage() {
         <div className="flex min-w-[220px] flex-wrap items-center gap-2">
           <button type="button" onClick={() => setViewing(row)} className="inline-flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800"><Eye size={14} /> View</button>
           {editable(row) && <>
-            <button type="button" onClick={() => openDecision(row, 'APPROVE')} className="rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-700">Approve</button>
+            <button type="button" onClick={() => setViewing(row)} className="rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-700">Review to approve</button>
             <button type="button" onClick={() => openDecision(row, 'REJECT')} className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700">Reject</button>
             <button type="button" onClick={() => openEdit(row)} className="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700"><Edit2 size={14} /> Edit</button>
           </>}
@@ -290,7 +297,9 @@ export default function AdminApplicationsPage() {
           <SearchField value={search} onChange={handleSearchChange} placeholder="Search by student, roll number, bus or stop…" />
           <StudyFilters branch={branch} setBranch={setBranch} studyYear={studyYear} setStudyYear={setStudyYear} />
         </div>
-        <DataTable columns={columns} data={rows} loading={loading} searchable={false} />
+        <DataTable columns={columns} data={rows} loading={loading} searchable={false}
+          scrollKey={JSON.stringify([debouncedSearch, status, academicYearId, branch, studyYear])}
+          loadMore={nextOffset ? () => load(undefined, nextOffset) : undefined} loadingMore={loadingMore} />
         <p className="mt-3 text-xs text-gray-500">
           {rows.length ? `${rows.length} matching record(s) displayed.` : 'No matching applications.'} Approved applications are linked to allocations, fees and passes.
         </p>

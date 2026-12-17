@@ -101,6 +101,7 @@ public class SecurityConfig {
                 .map(String::trim).filter(origin -> !origin.isBlank()).toList());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of("X-Next-Offset"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(corsMaxAgeSeconds);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

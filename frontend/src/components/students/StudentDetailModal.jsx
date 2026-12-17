@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 
 const blobToDataUrl = (blob) => new Promise((resolve, reject) => {
+  if (!blob?.size || !['image/jpeg', 'image/png'].includes(blob.type)) {
+    reject(new Error('Image unavailable'));
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result || ''));
   reader.onerror = reject;
@@ -151,6 +155,7 @@ export default function StudentDetailModal({ isOpen, onClose, studentId, initial
                     src={photoUrl}
                     alt={student?.name || 'Student photo'}
                     className="w-full h-full object-cover"
+                    onError={() => setPhotoUrl('')}
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-gray-400 p-2 text-center">

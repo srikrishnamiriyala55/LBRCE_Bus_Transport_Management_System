@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt-in only: requires the disposable synthetic fixture, never a production database. */
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"server.address=127.0.0.1","spring.flyway.enabled=false","btms.seed.enabled=false","btms.mail.enabled=false","otp.enabled=true","otp.hash-secret=isolated-scale-test-otp-key-never-use-in-production-0123456789","jwt.secret=isolated-scale-test-signing-key-never-use-in-production-0123456789"})
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"server.address=127.0.0.1","spring.flyway.enabled=false","btms.seed.enabled=false","btms.mail.enabled=false","otp.enabled=true","otp.hash-secret=isolated-scale-test-otp-key-never-use-in-production-0123456789","jwt.secret=isolated-scale-test-signing-key-never-use-in-production-0123456789","razorpay.webhook-secret=isolated-test-webhook-secret"})
 @Import(TransportScaleIntegrationTest.Counting.class)
 @EnabledIfEnvironmentVariable(named="BTMS_SCALE_TEST",matches="true")
 class TransportScaleIntegrationTest {
@@ -29,8 +29,14 @@ class TransportScaleIntegrationTest {
     @Autowired DataSource dataSource;
     @Autowired ApplicationService applicationService;
     @Autowired FacultyTransportService facultyService;
+    @Autowired AdminService admins;
+    @Autowired AuthService auth;
+    @Autowired FeeService fees;
+    @Autowired RazorpayPaymentService razorpay;
+    @Autowired com.web.sms.repository.AcademicYearRepository years;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired com.web.sms.security.JwtTokenProvider tokens;
+    @Autowired PassService passes;
     @Autowired tools.jackson.databind.ObjectMapper mapper;
     @org.springframework.boot.test.web.server.LocalServerPort int port;
     @org.springframework.test.context.bean.override.mockito.MockitoBean TransactionalEmailService mail;
@@ -77,6 +83,67 @@ class TransportScaleIntegrationTest {
             System.out.println("SCALE concurrentRequests=48 workerConcurrency=12 ms="+(System.nanoTime()-start)/1_000_000);
         }finally{workers.shutdownNow();}
     }
+
+    @Test void reactivationRequiresFreshApplicationAndCarriesOnlySameYearPayments() throws Exception {
+        long student = insert("""
+                insert into student(student_id,name,email,password,branch,year,semester,status,photo_data,created_at,updated_at)
+                values('AUDIT_REACTIVATION','Reactivation test','reactivation@example.invalid','test','CSE',2,3,'ACTIVE',X'FFD8FF',NOW(),NOW())
+                """);
+        Long point = jdbc.queryForObject("select min(id) from boarding_points where bus_id=160 and status='ACTIVE'",Long.class);
+        Long tariff = jdbc.queryForObject("select fee_amount from boarding_points where id=?",Long.class,point);
+        try {
+            jdbc.update("""
+                    insert into student_academic_details(student_id,academic_year_id,branch,study_year,semester,status,created_at,updated_at)
+                    values(?,2,'CSE',2,3,'ACTIVE',NOW(),NOW())
+                    """, student);
+            var request = new com.web.sms.dto.request.BusApplicationRequest();
+            request.setBusId(160L);
+            request.setBoardingPointId(point);
+            var first = applicationService.submitApplication(student, request);
+            applicationService.approveApplication(first.getId(), "AUDIT_REACTIVATION");
+            long fee = jdbc.queryForObject("select id from fee where student_id=? and academic_year_id=2",Long.class,student);
+            var payment = new com.web.sms.dto.request.AdminManualPaymentRequest();
+            payment.setAmount(tariff);
+            fees.recordManualPayment(fee, payment, "AUDIT_REACTIVATION");
+            String revokedPassToken = jdbc.queryForObject("select verification_token from bus_pass where student_id=?",String.class,student);
+            assertNotNull(passes.verifyPass(revokedPassToken).getPassNumber());
+            String oldToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(student,
+                    "AUDIT_REACTIVATION", "", com.web.sms.enums.Role.STUDENT, "Reactivation test", "ACTIVE"));
+            admins.updateStudentStatus(student, "INACTIVE", "AUDIT_REACTIVATION");
+            admins.updateStudentStatus(student, "ACTIVE", "AUDIT_REACTIVATION");
+            assertEquals(401, get("/api/student/dashboard", oldToken).statusCode());
+            assertThrows(com.web.sms.exception.ResourceNotFoundException.class, () -> passes.passPhotoByToken(revokedPassToken));
+            var dashboard = studentDashboards.dashboard(student).getData();
+            assertEquals(true, dashboard.get("canApply"));
+            assertNull(dashboard.get("totalFee"));
+            assertFalse(fees.getStudentFees(student).getFirst().isCurrentAllocation());
+            request.setBusId(159L);
+            request.setBoardingPointId(jdbc.queryForObject("select min(id) from boarding_points where bus_id=159 and status='ACTIVE'",Long.class));
+            var second = applicationService.submitApplication(student, request);
+            assertNotEquals(first.getId(), second.getId());
+            applicationService.approveApplication(second.getId(), "AUDIT_REACTIVATION");
+            var feeAfter = fees.getStudentFees(student).getFirst();
+            assertEquals(fee, feeAfter.getId());
+            assertEquals(tariff, feeAfter.getPaidAmount());
+            assertEquals(0L, feeAfter.getRemainingAmount());
+            assertTrue(feeAfter.isCurrentAllocation());
+            assertEquals(1, jdbc.queryForObject("select count(*) from bus_pass where student_id=? and status='ACTIVE'",Integer.class,student));
+            var formerBusHistory = histories.staffHistory(student, 160L, reads.allowedHistoryYears(student, 160L));
+            assertEquals(1, formerBusHistory.getFirst().getAllocations().size());
+            assertEquals("AUDIT160", formerBusHistory.getFirst().getAllocations().getFirst().getBusNumber());
+            assertTrue(formerBusHistory.getFirst().getFees().isEmpty());
+        } finally {
+            jdbc.update("delete from notification where recipient_roll_number='AUDIT_REACTIVATION'");
+            jdbc.update("delete from audit_log where user_id='AUDIT_REACTIVATION'");
+            jdbc.update("delete from payment where student_id=?",student);
+            jdbc.update("delete from bus_pass where student_id=?",student);
+            jdbc.update("delete from fee where student_id=?",student);
+            jdbc.update("delete from transport_allocation where student_id=?",student);
+            jdbc.update("delete from bus_application where student_id=?",student);
+            jdbc.update("delete from student_academic_details where student_id=?",student);
+            jdbc.update("delete from student where id=?",student);
+        }
+    }
     @Test void simultaneousStudentAndFacultyCannotTakeTheSameLastSeat()throws Exception{
         long teacher=insert("insert into incharge(teacher_id,name,email,password,status,department,designation) values('AUDIT_CONCURRENCY','Concurrency Test','concurrency@example.invalid','unused-test-password','ACTIVE','CSE','Professor')");
         long bus=insert("insert into bus(bus_number,incharge_id,starting_point,ending_point,total_seats,available_seats,status) values('AUDIT_CONCURRENCY',"+teacher+",'Test Origin','Test Campus',1,1,'ACTIVE')");
@@ -105,6 +172,15 @@ class TransportScaleIntegrationTest {
         String teacher=tokens.generateToken(new com.web.sms.security.UserPrincipal(160L,"AUDT160","",com.web.sms.enums.Role.INCHARGE,"Teacher","ACTIVE"));
         String student=tokens.generateToken(new com.web.sms.security.UserPrincipal(8000L,"AUD08000","",com.web.sms.enums.Role.STUDENT,"Student","ACTIVE"));
         var all=get("/api/admin/students?academicYearId=2",admin);assertEquals(200,all.statusCode());assertEquals(8000,mapper.readTree(all.body()).size());
+        var firstChunk = get("/api/admin/students?academicYearId=2&offset=0",admin);
+        assertEquals(200,firstChunk.statusCode());
+        assertEquals(250,mapper.readTree(firstChunk.body()).size());
+        assertEquals("250",firstChunk.headers().firstValue("X-Next-Offset").orElseThrow());
+        var lastMatch = get("/api/admin/students?academicYearId=2&offset=0&search=AUD08000",admin);
+        assertEquals("AUD08000",mapper.readTree(lastMatch.body()).get(0).path("rollNumber").asText());
+        var reportChunk = get("/api/admin/reports/students?academicYearId=2&unpaged=false&page=0&size=250",admin);
+        assertEquals(200,reportChunk.statusCode());
+        assertEquals(250,mapper.readTree(reportChunk.body()).path("content").size());
         assertFalse(all.body().contains("photoData"));assertFalse(all.body().contains("password"));
         for(String section:List.of("applications","fees","reports/students")){
             var response=get("/api/admin/"+section+"?academicYearId=1",admin);
@@ -241,6 +317,89 @@ class TransportScaleIntegrationTest {
         }
     }
 
+    @Test
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    void rolloverCarriesBusAssignmentsAndKeepsGraduateHistoryAndFeesAccessible() {
+        jdbc.update("update academic_year set active=false where active=true");
+        var previous = new com.web.sms.entity.AcademicYear();
+        previous.setYearName("2097-98");
+        previous.setStartDate(java.time.LocalDate.of(2097, 6, 1));
+        previous.setEndDate(java.time.LocalDate.of(2098, 5, 31));
+        previous.setCreatedAt(java.time.LocalDateTime.now());
+        previous.setActive(true);
+        years.saveAndFlush(previous);
+        jdbc.update("""
+                insert into student_academic_details (student_id, academic_year_id, branch, study_year, semester, status, created_at, updated_at)
+                values (7999, ?, 'MBA', 2, 4, 'ACTIVE', now(), now())
+                """, previous.getId());
+        jdbc.update("update student set password=? where id=7999",
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("AuditGraduate@1"));
+
+        int historicalAssignments = jdbc.queryForObject("select count(*) from bus_incharge_assignment", Integer.class);
+        var request = new com.web.sms.dto.request.CreateAcademicYearRequest();
+        request.setYearName("2098-99");
+        request.setStartDate("2098-06-01");
+        request.setEndDate("2099-05-31");
+        var current = admins.createAcademicYear(request);
+        years.flush();
+
+        int expectedAssignments = jdbc.queryForObject("""
+                select count(*) from bus b join incharge i on b.incharge_id=i.id
+                where b.status='ACTIVE' and i.status='ACTIVE'
+                """, Integer.class);
+        assertEquals(160, expectedAssignments);
+        assertEquals(expectedAssignments, jdbc.queryForObject("""
+                select count(*) from bus_incharge_assignment where academic_year_id=? and status='ACTIVE'
+                """, Integer.class, current.getId()));
+        assertEquals(historicalAssignments + expectedAssignments,
+                jdbc.queryForObject("select count(*) from bus_incharge_assignment", Integer.class));
+        assertEquals(1, jdbc.queryForObject("select count(*) from academic_year where active=true", Integer.class));
+
+        var login = new com.web.sms.dto.request.LoginRequest();
+        login.setRollNumber("AUD07999");
+        login.setPassword("AuditGraduate@1");
+        assertTrue(tokens.validateToken(auth.login(login).getToken()));
+        assertFalse(histories.history(7999L).isEmpty());
+        assertTrue(fees.getStudentFees(7999L).stream().anyMatch(fee -> fee.getRemainingAmount() > 0));
+        var dashboard = studentDashboards.dashboard(7999L).getData();
+        assertEquals("GRADUATED", dashboard.get("status"));
+        assertEquals(false, dashboard.get("canApply"));
+        assertEquals(false, dashboard.get("canTransfer"));
+        assertThrows(com.web.sms.exception.BadRequestException.class,
+                () -> applicationService.submitApplication(7999L, new com.web.sms.dto.request.BusApplicationRequest()));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    void lateCapturedWebhookCommitsReconciliationWithoutOvercreditOrDuplicateNotifications() throws Exception {
+        long feeId = jdbc.queryForObject("select id from fee where student_id=7999 and academic_year_id=1", Long.class);
+        jdbc.update("update fee set paid_amount=total_amount, status='PAID' where id=?", feeId);
+        long paid = jdbc.queryForObject("select paid_amount from fee where id=?", Long.class, feeId);
+        String orderId = "order_audit_" + UUID.randomUUID();
+        jdbc.update("""
+                insert into payment (order_id,fee_id,student_id,amount,status,gateway_name,created_at,updated_at)
+                values (?,?,7999,1000,'CANCELLED','RAZORPAY',now(),now())
+                """, orderId, feeId);
+        String payload = """
+                {"event":"payment.captured","payload":{"payment":{"entity":{
+                  "order_id":"%s","id":"pay_audit_capture","amount":100000,"currency":"INR",
+                  "status":"captured","amount_refunded":0}}}}
+                """.formatted(orderId);
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(
+                "isolated-test-webhook-secret".getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = HexFormat.of().formatHex(mac.doFinal(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        razorpay.processWebhook(payload, signature);
+        years.flush();
+        long firstNotifications = jdbc.queryForObject("select count(*) from notification", Long.class);
+        razorpay.processWebhook(payload, signature);
+        years.flush();
+        assertEquals(firstNotifications, jdbc.queryForObject("select count(*) from notification", Long.class));
+        assertEquals("RECONCILIATION_REQUIRED", jdbc.queryForObject("select status from payment where order_id=?", String.class, orderId));
+        assertEquals("pay_audit_capture", jdbc.queryForObject("select transaction_id from payment where order_id=?", String.class, orderId));
+        assertEquals(paid, jdbc.queryForObject("select paid_amount from fee where id=?", Long.class, feeId));
+    }
+
     private java.net.http.HttpResponse<String> get(String path,String token)throws Exception{
         long start=System.nanoTime();
         try(var client=java.net.http.HttpClient.newHttpClient()){
@@ -287,19 +446,52 @@ class TransportScaleIntegrationTest {
                     Map.entry("dob", "2004-01-01"), Map.entry("gender", "OTHER"), Map.entry("bloodGroup", "O+"),
                     Map.entry("address", "Test address"), Map.entry("password", "TestLogin@1"),
                     Map.entry("emailVerificationToken", mapper.readTree(verified.body()).path("verificationToken").asText()));
-            assertEquals(201, registerStudent(form).statusCode());
-            assertEquals(400, registerStudent(form).statusCode());
+            var missingCard = registerStudent(form, false);
+            assertEquals(400, missingCard.statusCode());
+            assertTrue(missingCard.body().contains("College ID card"));
+            assertEquals(201, registerStudent(form, true).statusCode());
+            assertEquals(400, registerStudent(form, true).statusCode());
             var registeredLogin = post("/api/auth/login", Map.of("rollNumber", studentId, "password", "TestLogin@1"));
             assertEquals(200, registeredLogin.statusCode());
             assertTrue(tokens.validateToken(mapper.readTree(registeredLogin.body()).path("token").asText()));
+            var registrationId = jdbc.queryForObject("select id from student where student_id=?", Long.class, studentId);
+            var studentToken = mapper.readTree(registeredLogin.body()).path("token").asText();
+            var dashboard = mapper.readTree(get("/api/student/dashboard", studentToken).body()).path("data");
+            assertTrue(dashboard.path("canApply").asBoolean());
+            var request = new com.web.sms.dto.request.BusApplicationRequest();
+            request.setBusId(160L);
+            request.setBoardingPointId(jdbc.queryForObject("select min(id) from boarding_points where bus_id=160 and status='ACTIVE'", Long.class));
+            var application = applicationService.submitApplication(registrationId, request);
+            var adminToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(1L,"auditadmin","",
+                    com.web.sms.enums.Role.ADMIN,"Audit Admin","ACTIVE"));
+            var assignedToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(160L,"AUDT160","",
+                    com.web.sms.enums.Role.INCHARGE,"Assigned teacher","ACTIVE"));
+            var otherToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(159L,"AUDT159","",
+                    com.web.sms.enums.Role.INCHARGE,"Other teacher","ACTIVE"));
+            String path = "/applications/" + application.getId() + "/college-id";
+            var adminProof = get("/api/admin" + path, adminToken);
+            assertEquals(200, adminProof.statusCode());
+            assertEquals("image/png", adminProof.headers().firstValue("Content-Type").orElseThrow());
+            assertTrue(adminProof.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            assertEquals(200, get("/api/incharge" + path, assignedToken).statusCode());
+            assertEquals(403, get("/api/incharge" + path, otherToken).statusCode());
+            assertEquals(403, get("/api/admin" + path, studentToken).statusCode());
+            assertEquals(200, get("/api/incharge/applications/" + application.getId() + "/student-photo", assignedToken).statusCode());
+            applicationService.approveApplication(application.getId(), "AUDT160", 160L);
+            assertEquals(404, get("/api/admin" + path, adminToken).statusCode());
+            assertNotNull(jdbc.queryForObject("select college_id_image from student where id=?", byte[].class, registrationId));
         } finally {
+            jdbc.update("delete f from fee f join student s on s.id=f.student_id where s.student_id=?", studentId);
+            jdbc.update("delete a from transport_allocation a join student s on s.id=a.student_id where s.student_id=?", studentId);
+            jdbc.update("delete a from bus_application a join student s on s.id=a.student_id where s.student_id=?", studentId);
+            jdbc.update("delete from notification where recipient_roll_number=?", studentId);
             jdbc.update("delete d from student_academic_details d join student s on s.id = d.student_id where s.student_id = ? and s.email = ?", studentId, email);
             jdbc.update("delete from student where student_id = ? and email = ?", studentId, email);
             jdbc.update("delete from otp_challenge where email = ?", email);
         }
     }
 
-    private java.net.http.HttpResponse<String> registerStudent(Map<String, Object> form) throws Exception {
+    private java.net.http.HttpResponse<String> registerStudent(Map<String, Object> form, boolean withCollegeId) throws Exception {
         String boundary = "btms-test-boundary";
         var bytes = new java.io.ByteArrayOutputStream();
         bytes.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"student\"\r\n"
@@ -307,6 +499,11 @@ class TransportScaleIntegrationTest {
                 + "\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"test.png\"\r\n"
                 + "Content-Type: image/png\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        if (withCollegeId) {
+            bytes.write(("\r\n--" + boundary + "\r\nContent-Disposition: form-data; name=\"collegeId\"; filename=\"id.png\"\r\n"
+                    + "Content-Type: image/png\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        }
         bytes.write(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         try (var client = java.net.http.HttpClient.newHttpClient()) {
             var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/auth/register/student"))

@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
+import { apiMessage, notifyPaymentOutcome } from '../../utils/razorpay';
 import PassViewerModal from '../../components/passes/PassViewerModal';
 import { useToast } from '../../components/common/Toast';
 import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
@@ -27,6 +28,7 @@ export default function AdminDataPage({ type }) {
   const [search, setSearch] = useState(''), [appliedSearch, setAppliedSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0), [lastUpdated, setLastUpdated] = useState(null);
   const [approvingTransfer, setApprovingTransfer] = useState(null);
+  const [reconcilingOrder, setReconcilingOrder] = useState(null);
   const [transferSummary, setTransferSummary] = useState({ total: 0, accepted: 0, rejected: 0 });
   const [inlineSearch, setInlineSearch] = useState('');
   const [paymentFilters, setPaymentFilters] = useState({ fromDate: '', toDate: '', status: '', mode: '' });
@@ -159,6 +161,19 @@ export default function AdminDataPage({ type }) {
     finally { setExportingPayments(false); }
   };
 
+  const reconcilePayment = async orderId => {
+    setReconcilingOrder(orderId);
+    try {
+      const { data: payment } = await api.post(`/admin/payments/${encodeURIComponent(orderId)}/reconcile`);
+      notifyPaymentOutcome(addToast, payment);
+      setRefreshKey(key => key + 1);
+    } catch (error) {
+      addToast(apiMessage(error, 'Unable to check this Razorpay order'), 'error');
+    } finally {
+      setReconcilingOrder(null);
+    }
+  };
+
   const configs = {
     transfers: [
       { key: 'studentName', label: 'Student', render: (r) => r.studentName || '—' },
@@ -214,7 +229,16 @@ export default function AdminDataPage({ type }) {
       { key: 'paidTillNow', label: 'Paid Till Now', render: (r) => formatINR(r.paidTillNow) },
       { key: 'pendingAmount', label: 'Pending', render: (r) => formatINR(r.pendingAmount) },
       { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-      { key: 'failureReason', label: 'Attempt Details', render: (r) => <div className="max-w-xs text-xs"><div>{r.failureReason || (r.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{r.errorCode && <div className="text-red-600">Code: {r.errorCode}</div>}{r.eventSource && <div className="text-gray-500">Source: {r.eventSource.replaceAll('_', ' ')}</div>}</div> }
+      { key: 'failureReason', label: 'Attempt Details', render: (r) => <div className="max-w-xs text-xs"><div>{r.failureReason || (r.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{r.errorCode && <div className="text-red-600">Code: {r.errorCode}</div>}{r.eventSource && <div className="text-gray-500">Source: {r.eventSource.replaceAll('_', ' ')}</div>}</div> },
+      { key: 'reconcile', label: 'Reconciliation', render: row => (
+        row.gatewayName === 'RAZORPAY' && row.orderId && row.eventSource !== 'ORDER_CREATION'
+          && !['SUCCESS', 'REFUNDED'].includes(row.status) ? (
+            <button type="button" className="btn-secondary text-xs" disabled={reconcilingOrder !== null}
+              onClick={() => reconcilePayment(row.orderId)}>
+              {reconcilingOrder === row.orderId ? 'Checking…' : 'Check Razorpay'}
+            </button>
+          ) : '—'
+      ) }
     ],
     passes: [{ key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll Number' }, { key: 'passNumber', label: 'Pass ID' }, { key: 'busNumber', label: 'Bus' }, { key: 'boardingPoint', label: 'Boarding Point' }, { key: 'validUntil', label: 'Valid Until' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'actions', label: 'Action', render: (r) => <button type="button" className="text-sm font-medium text-blue-700 hover:underline" onClick={() => viewPass(r)}>View</button> }],
     notifications: [{ key: 'title', label: 'Title' }, { key: 'recipientRollNumber', label: 'Recipient' }, { key: 'message', label: 'Message' }, { key: 'createdAt', label: 'Date', render: (r) => r.createdAt ? new Date(r.createdAt).toLocaleString() : '—' }]
@@ -269,7 +293,7 @@ export default function AdminDataPage({ type }) {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
               <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate && paymentFilters.toDate < today ? paymentFilters.toDate : today} onChange={(e) => setPaymentFilters((current) => ({ ...current, fromDate: e.target.value }))}/></label>
               <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} max={today} onChange={(e) => setPaymentFilters((current) => ({ ...current, toDate: e.target.value }))}/></label>
-              <label className="text-xs font-medium text-gray-600">Payment status<select className="input-field mt-1" value={paymentFilters.status} onChange={(e) => setPaymentFilters((current) => ({ ...current, status: e.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
+              <label className="text-xs font-medium text-gray-600">Payment status<select className="input-field mt-1" value={paymentFilters.status} onChange={(e) => setPaymentFilters((current) => ({ ...current, status: e.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED','RECONCILIATION_REQUIRED'].map((status) => <option key={status} value={status}>{status.replaceAll('_',' ')}</option>)}</select></label>
               <label className="text-xs font-medium text-gray-600">Payment mode<select className="input-field mt-1" value={paymentFilters.mode} onChange={(e) => setPaymentFilters((current) => ({ ...current, mode: e.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select></label>
             </div>
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

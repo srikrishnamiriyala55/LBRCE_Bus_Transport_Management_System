@@ -135,8 +135,6 @@ export default function VerifyPassPage() {
 
             {/* Details Grid (Strictly 2 Columns for flawless mobile alignment) */}
             <div className="vp-details-grid">
-              <VpItem icon={<GraduationCap size={13} />} label="Branch" value={pass.branch} />
-              <VpItem icon={<Clock size={13} />} label="Year / Sem" value={`${pass.year || '—'} / ${pass.semester || '—'}`} />
               <VpItem icon={<Bus size={13} />} label="Bus Number" value={pass.busNumber} />
               <VpItem icon={<MapPin size={13} />} label="Boarding Point" value={pass.boardingPoint} />
               <VpItem icon={<MapPin size={13} />} label="Starting Point" value={pass.startingPoint} />

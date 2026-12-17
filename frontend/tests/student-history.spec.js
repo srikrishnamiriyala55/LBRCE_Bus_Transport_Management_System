@@ -59,8 +59,8 @@ for (const section of ['profile', 'pass']) {
     await page.route('**/api/student/' + section + '/photo', async route => {
       await photoPending;
       await route.fulfill(section === 'profile' ? { status: 404 } : {
-        contentType: 'image/gif',
-        body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+        contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG9sAAAAASUVORK5CYII=', 'base64'),
       });
     });
     try {

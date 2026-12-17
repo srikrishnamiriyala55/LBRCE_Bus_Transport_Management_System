@@ -71,6 +71,8 @@ import java.util.stream.Collectors;
 public class InchargeController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.TransportReadService reads;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.web.sms.service.ProfilePhotoService photos;
 
     private final InchargeService inchargeService;
     private final ApplicationService applicationService;
@@ -165,9 +167,7 @@ public class InchargeController {
     }
 
     private void requireApplicationAccess(Long applicationId) {
-        BusApplication application = applicationRepo.findById(applicationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
-        if (!application.getBus().getId().equals(requireAssignedBus().getId())) {
+        if (!reads.canViewApplication(applicationId, getCurrentUser().getId())) {
             throw new ForbiddenException("This application does not belong to your assigned bus");
         }
     }
@@ -206,7 +206,10 @@ public class InchargeController {
     public Map<String,Object> profile() {
         return reads.inchargeProfile(getCurrentUser().getId());
     }
-    @GetMapping("/profile/photo") public ResponseEntity<byte[]> profilePhoto(){com.web.sms.entity.Incharge i=inchargeService.getInchargeById(getCurrentUser().getId());if(i.getPhotoData()==null||i.getPhotoData().length==0)throw new ResourceNotFoundException("Profile photo not found");return ResponseEntity.ok().contentType(MediaType.parseMediaType(i.getPhotoContentType()==null?MediaType.APPLICATION_OCTET_STREAM_VALUE:i.getPhotoContentType())).body(i.getPhotoData());}
+    @GetMapping("/profile/photo")
+    public ResponseEntity<byte[]> profilePhoto() {
+        return photos.incharge(getCurrentUser().getId());
+    }
 
     @GetMapping("/fees")
     public List<com.web.sms.dto.response.FeeResponse> fees(@RequestParam(required = false) Long academicYearId,
@@ -243,8 +246,8 @@ public class InchargeController {
 
     @GetMapping("/reports")
     public DashboardResponse reports(){return operations.dashboard(requireAssignedBus());}
-    @GetMapping("/reports/students") public Page<TransportReportRow> studentReport(@ModelAttribute com.web.sms.dto.request.TransportReportFilter filter,@RequestParam(defaultValue="false") boolean unpaged,Pageable pageable){return reportService.report(requireAssignedBus(filter.getAcademicYearId()).getId(),filter,requestedPage(unpaged,pageable));}
-    @GetMapping("/reports/students/export/{format}") public ResponseEntity<byte[]> exportStudentReport(@PathVariable String format,@ModelAttribute com.web.sms.dto.request.TransportReportFilter filter){Bus bus=requireAssignedBus(filter.getAcademicYearId());boolean excel="excel".equalsIgnoreCase(format)||"xlsx".equalsIgnoreCase(format);boolean pdf="pdf".equalsIgnoreCase(format);if(!excel&&!pdf)throw new com.web.sms.exception.BadRequestException("Export format must be excel or pdf");byte[] body=excel?reportService.excel(bus.getId(),filter,"Transport Report - "+bus.getBusNumber()):reportService.pdf(bus.getId(),filter,"Transport Report - "+bus.getBusNumber());String ext=excel?"xlsx":"pdf";MediaType type=excel?MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"):MediaType.APPLICATION_PDF;return ResponseEntity.ok().contentType(type).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+bus.getBusNumber()+"-transport-report."+ext).body(body);}
+    @GetMapping("/reports/students") public Page<TransportReportRow> studentReport(@ModelAttribute com.web.sms.dto.request.TransportReportFilter filter,@RequestParam(defaultValue="false") boolean unpaged,Pageable pageable){return reportService.report(requireAssignedBus(filter.getAcademicYearId()).getId(),filter,requestedPage(unpaged,pageable),getCurrentUser().getId());}
+    @GetMapping("/reports/students/export/{format}") public ResponseEntity<byte[]> exportStudentReport(@PathVariable String format,@ModelAttribute com.web.sms.dto.request.TransportReportFilter filter){Bus bus=requireAssignedBus(filter.getAcademicYearId());boolean excel="excel".equalsIgnoreCase(format)||"xlsx".equalsIgnoreCase(format);boolean pdf="pdf".equalsIgnoreCase(format);if(!excel&&!pdf)throw new com.web.sms.exception.BadRequestException("Export format must be excel or pdf");byte[] body=excel?reportService.excel(bus.getId(),filter,"Transport Report - "+bus.getBusNumber(),getCurrentUser().getId()):reportService.pdf(bus.getId(),filter,"Transport Report - "+bus.getBusNumber(),getCurrentUser().getId());String ext=excel?"xlsx":"pdf";MediaType type=excel?MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"):MediaType.APPLICATION_PDF;return ResponseEntity.ok().contentType(type).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+bus.getBusNumber()+"-transport-report."+ext).body(body);}
 
     @GetMapping("/notifications")
     public List<com.web.sms.dto.response.NotificationResponse> notifications() {
@@ -264,7 +267,7 @@ public class InchargeController {
     }
     @GetMapping("/applications/summary")
     public Map<String,Long> applicationSummary(@RequestParam(required = false) Long academicYearId) {
-        return reads.applicationSummary(academicYearId,requireAssignedBus(academicYearId).getId());
+        return reads.applicationSummary(academicYearId,requireAssignedBus(academicYearId).getId(),getCurrentUser().getId());
     }
 
     @PutMapping("/applications/{id}/approve")
@@ -294,14 +297,25 @@ public class InchargeController {
     public ResponseEntity<byte[]> getApplicationStudentPhoto(@PathVariable Long id) {
         requireApplicationAccess(id);
         BusApplication app = applicationRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Application not found"));
-        Student st = app.getStudent();
-        if (st.getPhotoData() == null || st.getPhotoData().length == 0) throw new ResourceNotFoundException("Student photo not found");
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(st.getPhotoContentType() == null ? MediaType.APPLICATION_OCTET_STREAM_VALUE : st.getPhotoContentType())).body(st.getPhotoData());
+        return photos.student(app.getStudent().getId());
+    }
+
+    @GetMapping("/applications/{id}/college-id")
+    public ResponseEntity<byte[]> getApplicationCollegeId(@PathVariable Long id) {
+        requireApplicationAccess(id);
+        return photos.collegeIdForApplication(id, getCurrentUser());
     }
 
     @GetMapping("/students")
-    public Page<InchargeStudentResponse> getStudents(@RequestParam(required=false) String search,@RequestParam(required=false) String branch,@RequestParam(required=false) Integer year,@RequestParam(required=false) Long boardingPointId,@RequestParam(required=false) String paymentStatus,@RequestParam(required=false) String passStatus,@RequestParam(required=false) Long academicYearId,@RequestParam(defaultValue="false") boolean unpaged,Pageable pageable) {
-        return pageRows(reads.staffStudents(getCurrentUser().getId(),academicYearId,search,branch==null||branch.isBlank()?null:branch,year,boardingPointId,paymentStatus==null||paymentStatus.isBlank()?null:paymentStatus,passStatus==null||passStatus.isBlank()?null:passStatus),requestedPage(unpaged,pageable));
+    public ResponseEntity<?> getStudents(@RequestParam(required=false) String search,@RequestParam(required=false) String branch,@RequestParam(required=false) Integer year,@RequestParam(required=false) Long boardingPointId,@RequestParam(required=false) String paymentStatus,@RequestParam(required=false) String passStatus,@RequestParam(required=false) Long academicYearId,@RequestParam(defaultValue="false") boolean unpaged,Pageable pageable,
+            @RequestParam(required=false) Long offset) {
+        Long actor = getCurrentUser().getId();
+        String payment = paymentStatus == null || paymentStatus.isBlank() ? null : paymentStatus;
+        String pass = passStatus == null || passStatus.isBlank() ? null : passStatus;
+        if (offset != null) {
+            return RecordChunk.response(reads.staffStudentChunk(actor,academicYearId,search,branch,year,boardingPointId,payment,pass,offset),offset);
+        }
+        return ResponseEntity.ok(pageRows(reads.staffStudents(actor,academicYearId,search,branch,year,boardingPointId,payment,pass),requestedPage(unpaged,pageable)));
     }
     @PutMapping(value="/students/{studentId}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) public StudentProfileResponse updateStudent(@PathVariable Long studentId,@Valid @RequestPart("student") UpdateStudentRequest req,@RequestPart(value="photo",required=false) org.springframework.web.multipart.MultipartFile photo){return adminService.updateStudentForIncharge(studentId,requireAssignedBus().getId(),req,photo,getCurrentUser().getUsername());}
 
@@ -415,7 +429,7 @@ public class InchargeController {
     private List<StudentYearHistoryResponse> authorizedStudentHistory(Long studentId){
         java.util.Set<Long> allowedYears=reads.allowedHistoryYears(studentId,getCurrentUser().getId());
         if(allowedYears.isEmpty())throw new ForbiddenException("This student was not assigned to a bus you managed");
-        return studentHistoryService.history(studentId,allowedYears);
+        return studentHistoryService.staffHistory(studentId,getCurrentUser().getId(),allowedYears);
     }
 
 }

@@ -42,5 +42,12 @@ public interface TransferRequestRepository extends JpaRepository<TransferRequest
     long countByStatus(TransferStatus status);
     long countByCurrentBusIdAndStatusIn(Long busId, List<TransferStatus> statuses);
     long countByRequestedBusIdAndStatusIn(Long busId, List<TransferStatus> statuses);
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+            update TransferRequest t set t.status=com.web.sms.enums.TransferStatus.CANCELLED,
+                t.processedAt=:closedAt, t.updatedAt=:closedAt, t.remarks='Academic year closed'
+            where t.academicYear.id=:yearId and t.status in :pending
+            """)
+    int closePendingForYear(Long yearId, java.time.LocalDateTime closedAt, List<TransferStatus> pending);
     Page<TransferRequest> findByStatus(TransferStatus status, Pageable pageable);
 }

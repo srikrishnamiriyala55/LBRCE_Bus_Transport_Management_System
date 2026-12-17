@@ -8,7 +8,7 @@ const StatusBadge = ({ status }) => {
 
   if (['ACTIVE', 'APPROVED', 'SUCCESS', 'PAID', 'RESOLVED'].includes(s)) {
     colorClass = 'bg-green-100 text-green-800';
-  } else if (['PENDING', 'UNDER_REVIEW', 'INITIATED', 'PARTIAL'].includes(s)) {
+  } else if (['PENDING', 'UNDER_REVIEW', 'INITIATED', 'PARTIAL', 'RECONCILIATION_REQUIRED'].includes(s)) {
     colorClass = 'bg-yellow-100 text-yellow-800';
   } else if (['REJECTED', 'FAILED', 'CANCELLED', 'UNPAID'].includes(s)) {
     colorClass = 'bg-red-100 text-red-800';

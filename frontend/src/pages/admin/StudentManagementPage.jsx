@@ -13,6 +13,8 @@ export default function StudentManagementPage() {
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
+  const [nextOffset, setNextOffset] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState('');
   const [studyYear, setStudyYear] = useState('');
   const [branch, setBranch] = useState('');
@@ -53,13 +55,15 @@ export default function StudentManagementPage() {
     debounceTimer.current = setTimeout(() => setDebouncedSearch(v), 300);
   };
 
-  const load = useCallback(async (signal) => {
+  const load = useCallback(async (signal, offset = 0) => {
     const version = ++requestVersion.current;
-    setLoading(true);
+    setLoading(offset === 0);
+    setLoadingMore(offset > 0);
     try {
       const r = await api.get('/admin/students', {
         signal,
         params: {
+          offset,
           search: debouncedSearch.trim() || undefined,
           branch: branch || undefined,
           studyYear: studyYear || undefined,
@@ -68,8 +72,9 @@ export default function StudentManagementPage() {
       });
       if (signal?.aborted || version !== requestVersion.current) return;
       const dataList = Array.isArray(r.data) ? r.data : (r.data?.content || []);
-      setStudents(dataList);
-      setTotal(Array.isArray(r.data) ? r.data.length : (r.data?.totalElements ?? dataList.length));
+      setStudents(previous => offset === 0 ? dataList : [...previous, ...dataList]);
+      setTotal(r.data?.totalElements ?? offset + dataList.length);
+      setNextOffset(Number(r.headers['x-next-offset']) || null);
       setLoading(false);
     } catch (e) {
       if (signal?.aborted || e.name === 'CanceledError' || e.code === 'ERR_CANCELED') {
@@ -77,6 +82,8 @@ export default function StudentManagementPage() {
       }
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
       if (version === requestVersion.current) setLoading(false);
+    } finally {
+      if (version === requestVersion.current) setLoadingMore(false);
     }
   }, [debouncedSearch, branch, studyYear, academicYearId, addToast]);
 
@@ -211,7 +218,9 @@ export default function StudentManagementPage() {
           </select>
         </div>
 
-        <DataTable columns={columns} data={students} loading={loading} searchable={false} />
+        <DataTable columns={columns} data={students} loading={loading} searchable={false}
+          scrollKey={JSON.stringify([debouncedSearch, branch, studyYear, academicYearId])}
+          loadMore={nextOffset ? () => load(undefined, nextOffset) : undefined} loadingMore={loadingMore} />
       </div>
 
       <StudentFormModal

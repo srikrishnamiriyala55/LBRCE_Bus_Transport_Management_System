@@ -102,6 +102,48 @@ class FeeServiceTest {
         verify(fees, never()).save(any());
     }
 
+    @Test
+    void blocksManualPaymentWhileACaptureNeedsReconciliation() {
+        when(fees.findByIdForUpdate(3L)).thenReturn(Optional.of(fee));
+        when(payments.existsByFeeIdAndStatusIn(3L,
+                java.util.List.of(PaymentStatus.INITIATED, PaymentStatus.RECONCILIATION_REQUIRED))).thenReturn(true);
+
+        assertThrows(BadRequestException.class, () -> service.recordManualPayment(3L, request(100L), "ADMIN"));
+        verify(payments, never()).save(any());
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void postsVerifiedCaptureOnlyOnce() {
+        Payment payment = new Payment();
+        payment.setOrderId("order_single_capture");
+        payment.setAmount(3000L);
+
+        service.confirmCapturedPayment(fee, payment, "pay_single_capture", "{}", "RAZORPAY_WEBHOOK", false);
+        service.confirmCapturedPayment(fee, payment, "pay_single_capture", "{}", "RAZORPAY_VERIFICATION", false);
+
+        assertEquals(7000L, fee.getPaidAmount());
+        assertEquals(PaymentStatus.SUCCESS, payment.getStatus());
+        assertEquals("pay_single_capture", payment.getTransactionId());
+        verify(payments).save(payment);
+        verify(events).publishEvent(any(PaymentReceiptEvent.class));
+    }
+
+    @Test
+    void recordsRefundOfUncreditedPaymentWithoutIssuingAReceipt() {
+        Payment payment = new Payment();
+        payment.setStudent(fee.getStudent());
+        payment.setStatus(PaymentStatus.RECONCILIATION_REQUIRED);
+        payment.setAmount(1000L);
+
+        service.recordUncreditedRefund(payment, "pay_refunded", "{}", "RAZORPAY_RECONCILIATION");
+
+        assertEquals(PaymentStatus.REFUNDED, payment.getStatus());
+        assertEquals(4000L, fee.getPaidAmount());
+        verify(payments).save(payment);
+        verifyNoInteractions(events, fees);
+    }
+
     private AdminManualPaymentRequest request(long amount) {
         AdminManualPaymentRequest request = new AdminManualPaymentRequest();
         request.setAmount(amount); request.setReference("RCPT-101"); request.setRemarks("Cash counter");

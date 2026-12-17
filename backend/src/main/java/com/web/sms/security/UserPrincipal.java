@@ -19,12 +19,17 @@ public class UserPrincipal implements UserDetails {
     private String name;
     private String status;
     private final String email;
+    private final long sessionVersion;
 
     public UserPrincipal(Long id, String loginId, String password, Role role, String name, String status) {
         this(id, loginId, password, role, name, status, null);
     }
 
     public UserPrincipal(Long id, String loginId, String password, Role role, String name, String status, String email) {
+        this(id, loginId, password, role, name, status, email, 0);
+    }
+
+    public UserPrincipal(Long id, String loginId, String password, Role role, String name, String status, String email, long sessionVersion) {
         this.email = email;
         this.id = id;
         this.loginId = loginId;
@@ -32,10 +37,11 @@ public class UserPrincipal implements UserDetails {
         this.role = role;
         this.name = name;
         this.status = status;
+        this.sessionVersion = sessionVersion;
     }
 
     public static UserPrincipal fromStudent(Student s) {
-        return new UserPrincipal(s.getId(), s.getRollNumber(), s.getPassword(), Role.STUDENT, s.getName(), s.getStatus());
+        return new UserPrincipal(s.getId(), s.getRollNumber(), s.getPassword(), Role.STUDENT, s.getName(), s.getStatus(), s.getEmail(), s.getSessionVersion());
     }
 
     public static UserPrincipal fromIncharge(Incharge i) {
@@ -78,7 +84,8 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return status == null || "ACTIVE".equalsIgnoreCase(status);
+        return status == null || "ACTIVE".equalsIgnoreCase(status)
+                || (role == Role.STUDENT && "GRADUATED".equalsIgnoreCase(status));
     }
     
     public Long getId() { return id; }
@@ -87,4 +94,5 @@ public class UserPrincipal implements UserDetails {
     public String getName() { return name; }
     public String getEmail() { return email; }
     public String getStatus() { return status; }
+    public long getSessionVersion() { return sessionVersion; }
 }

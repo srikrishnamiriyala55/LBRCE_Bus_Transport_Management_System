@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Download,Filter,X} from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../common/DataTable';
@@ -14,6 +14,9 @@ export default function TransportReportTable({ role }) {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [nextPage, setNextPage] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const activeSignal = useRef(null);
   const [downloading, setDownloading] = useState('');
   const [buses, setBuses] = useState([]);
   const [academicYears, setAcademicYears] = useState([]);
@@ -47,34 +50,41 @@ export default function TransportReportTable({ role }) {
   }, [role, addToast]);
 
   const params = (source) => {
-    const p = new URLSearchParams({ unpaged: 'true' });
+    const p = new URLSearchParams();
     Object.entries(source).forEach(([k, v]) => {
       if (v !== '' && v != null) p.set(k, v);
     });
     return p.toString();
   };
 
-  const load = () => {
+  const load = (signal, page = 0) => {
     if (!applied.academicYearId) {
       setRows([]);
       setTotal(0);
+      setNextPage(null);
       setLoading(false);
       return;
     }
-    setLoading(true);
-    api.get(`/${role}/reports/students?${params(applied)}`)
+    setLoading(page === 0);
+    setLoadingMore(page > 0);
+    api.get(`/${role}/reports/students?${params(applied)}&unpaged=false&page=${page}&size=250`, { signal })
       .then(r => {
+        if (signal.aborted) return;
         const list = Array.isArray(r.data) ? r.data : (r.data?.content || []);
-        setRows(list);
+        setRows(previous => page === 0 ? list : [...previous, ...list]);
         setTotal(Array.isArray(r.data) ? r.data.length : (r.data?.totalElements ?? list.length));
+        setNextPage(r.data?.totalPages > page + 1 ? page + 1 : null);
       })
-      .catch(e => addToast(e.response?.data?.message || 'Failed to load report', 'error'))
-      .finally(() => setLoading(false));
+      .catch(e => { if (!signal.aborted) addToast(e.response?.data?.message || 'Failed to load report', 'error'); })
+      .finally(() => { if (!signal.aborted) { setLoading(false); setLoadingMore(false); } });
   };
 
   useEffect(() => {
     if (!yearsLoaded) return;
-    load();
+    const request = new AbortController();
+    activeSignal.current = request.signal;
+    load(request.signal);
+    return () => request.abort();
   }, [applied, role, yearsLoaded]);
 
   const apply = (e) => {
@@ -262,7 +272,9 @@ export default function TransportReportTable({ role }) {
           <p className="text-blue-900 font-medium">Please select an Academic Year above to display transport reports.</p>
         </div>
       ) : (
-        <DataTable columns={columns} data={rows} loading={loading} searchable={false} />
+        <DataTable columns={columns} data={rows} loading={loading} searchable={false}
+          scrollKey={JSON.stringify(applied)} loadMore={nextPage ? () => load(activeSignal.current, nextPage) : undefined}
+          loadingMore={loadingMore} />
       )}
     </div>
   );

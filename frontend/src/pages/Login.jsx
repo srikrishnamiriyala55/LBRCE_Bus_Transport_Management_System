@@ -15,6 +15,7 @@ const Login = () => {
   const [success, setSuccess] = useState('');
   const [rollNumberStatus, setRollNumberStatus] = useState('idle');
   const [photo, setPhoto] = useState(null);
+  const [collegeId, setCollegeId] = useState(null);
   const [registrationOtp, setRegistrationOtp] = useState('');
   const [registrationOtpSent, setRegistrationOtpSent] = useState(false);
   const [registrationOtpTimer, setRegistrationOtpTimer] = useState(0);
@@ -251,8 +252,12 @@ const Login = () => {
       setError('Passwords do not match.');
       return;
     }
-    if (!registrationToken || !photo) {
-      setError('Verify your email OTP and upload a student photo before creating the account.');
+    if (!registrationToken || !photo || !collegeId) {
+      setError('Verify your email and upload your profile photo and college ID.');
+      return;
+    }
+    if ([photo, collegeId].some(file => file.size > 2 * 1024 * 1024)) {
+      setError('Each image must be no larger than 2 MB.');
       return;
     }
     if (!registration.dob) {
@@ -282,18 +287,20 @@ const Login = () => {
       const formData = new FormData();
       formData.append('student', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
       formData.append('photo', photo);
+      formData.append('collegeId', collegeId);
       await api.post('/auth/register/student', formData);
       const studentId = registration.rollNumber.trim().toUpperCase();
       setRollNumber(studentId);
       setPassword('');
       setRegistration({ rollNumber: '', name: '', email: '', phoneNumber: '', branch: '', year: '', semester: '', dob: '', gender: '', address: '', bloodGroup: '', parentName: '', parentPhoneNumber: '', password: '', confirmPassword: '' });
       setPhoto(null);
+      setCollegeId(null);
       setRegistrationOtp('');
       setRegistrationOtpSent(false);
       setRegistrationOtpTimer(0);
       setRegistrationToken('');
       setIsRegistering(false);
-      setSuccess('Account created successfully. You can sign in now.');
+      setSuccess('Account created. You can sign in and apply for a bus. Your documents will be reviewed with your application.');
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to create the account. Please try again.');
     } finally {
@@ -481,12 +488,23 @@ const Login = () => {
             <div><label htmlFor="registerParentName" className="block text-sm font-medium text-gray-700 mb-1">Parent / Guardian Name *</label><input id="registerParentName" name="parentName" value={registration.parentName} onChange={updateRegistration} className="input-field" maxLength="100" required /></div>
             <div><label htmlFor="registerParentPhone" className="block text-sm font-medium text-gray-700 mb-1">Parent Phone Number *</label><input id="registerParentPhone" type="tel" inputMode="numeric" name="parentPhoneNumber" value={registration.parentPhoneNumber} onChange={updateRegistration} className="input-field" pattern="[0-9]{10}" minLength="10" maxLength="10" placeholder="Exactly 10 digits" required /></div>
             <div className="sm:col-span-2"><label htmlFor="registerAddress" className="block text-sm font-medium text-gray-700 mb-1">Residential Address *</label><textarea id="registerAddress" name="address" value={registration.address} onChange={updateRegistration} className="input-field min-h-24" maxLength="500" required /></div>
-            <div className="sm:col-span-2"><label className="block text-sm font-medium text-gray-700 mb-1">Student Photo *</label><input required type="file" accept="image/jpeg,image/png" className="input-field" onChange={e=>setPhoto(e.target.files?.[0] || null)} /><p className="mt-1 text-xs text-gray-500">JPEG or PNG, maximum 2 MB. This photo will be used on the profile and bus pass.</p></div>
+            <label className="block text-sm font-medium text-gray-700">
+              Student photo *
+              <input required type="file" accept="image/jpeg,image/png" className="input-field mt-1"
+                onChange={event => setPhoto(event.target.files?.[0] || null)} />
+              <span className="mt-1 block text-xs text-gray-500">JPEG or PNG, up to 2 MB. Used on your profile and bus pass.</span>
+            </label>
+            <label className="block text-sm font-medium text-gray-700">
+              College ID card *
+              <input required type="file" accept="image/jpeg,image/png" className="input-field mt-1"
+                onChange={event => setCollegeId(event.target.files?.[0] || null)} />
+              <span className="mt-1 block text-xs text-gray-500">JPEG or PNG, up to 2 MB and 8 megapixels. Staff review this card with your bus application.</span>
+            </label>
             <div><label htmlFor="registerPassword" className="block text-sm font-medium text-gray-700 mb-1">Password *</label><input id="registerPassword" type={showPassword ? 'text' : 'password'} name="password" value={registration.password} onChange={updateRegistration} className="input-field" minLength="8" maxLength="72" pattern={PASSWORD_PATTERN} title={PASSWORD_HELP} autoComplete="new-password" required /><span className="mt-1 block text-xs text-gray-500">{PASSWORD_HELP}</span></div>
             <div><label htmlFor="registerConfirmPassword" className="block text-sm font-medium text-gray-700 mb-1">Confirm Password *</label><input id="registerConfirmPassword" type={showPassword ? 'text' : 'password'} name="confirmPassword" value={registration.confirmPassword} onChange={updateRegistration} className="input-field" minLength="8" maxLength="72" pattern={PASSWORD_PATTERN} title={PASSWORD_HELP} autoComplete="new-password" required /></div>
           </div>
           <label className="flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={showPassword} onChange={() => setShowPassword(!showPassword)} /> Show passwords</label>
-          <button type="submit" disabled={isLoading || !registrationToken} className="w-full btn-primary py-3 flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <Loader2 className="animate-spin" size={20} /> : <><UserPlus size={18} /> Create Account</>}</button>
+          <button type="submit" disabled={isLoading || !registrationToken || !photo || !collegeId} className="w-full btn-primary py-3 flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <Loader2 className="animate-spin" size={20} /> : <><UserPlus size={18} /> Create Account</>}</button>
           <button type="button" disabled={isLoading} onClick={() => { setIsRegistering(false); setError(''); }} className="w-full text-sm text-blue-700 hover:text-blue-900 flex justify-center items-center gap-2"><ArrowLeft size={16} /> Back to sign in</button>
         </form>}
       </div>

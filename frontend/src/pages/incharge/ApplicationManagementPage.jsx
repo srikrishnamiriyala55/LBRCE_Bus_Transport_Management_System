@@ -143,10 +143,10 @@ export default function ApplicationManagementPage() {
             <>
               <button
                 type="button"
-                onClick={() => { setCurrentApp(row); setActionType('APPROVE'); setRemarks(''); setDialogOpen(true); }}
+                onClick={() => setViewingApp(row)}
                 className="rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-700 hover:bg-green-200 transition-colors"
               >
-                Approve
+                Review to approve
               </button>
               <button
                 type="button"

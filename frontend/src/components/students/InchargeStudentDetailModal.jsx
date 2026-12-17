@@ -40,7 +40,10 @@ export default function InchargeStudentDetailModal({ isOpen, onClose, student })
       .finally(() => active && setLoading(false));
     api.get(`/incharge/students/${student.studentId}/photo`, { responseType: 'blob' })
       .then((res) => {
-        if (active && res.data) { objectUrl = URL.createObjectURL(res.data); setPhotoUrl(objectUrl); }
+        if (active && res.data?.size && ['image/jpeg', 'image/png'].includes(res.data.type)) {
+          objectUrl = URL.createObjectURL(res.data);
+          setPhotoUrl(objectUrl);
+        }
       }).catch(() => {});
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [isOpen, student?.studentId, student?.academicYear]);
@@ -58,7 +61,7 @@ export default function InchargeStudentDetailModal({ isOpen, onClose, student })
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 p-4 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100">
         <div className="w-24 h-28 rounded-lg overflow-hidden border-2 border-white shadow-md bg-gray-100 shrink-0 flex items-center justify-center">
-          {photoUrl ? <img src={photoUrl} alt={`${student.name || 'Student'} photo`} className="w-full h-full object-cover" /> : <User size={34} className="text-gray-300" />}
+          {photoUrl ? <img src={photoUrl} alt={`${student.name || 'Student'} photo`} className="w-full h-full object-cover" onError={() => setPhotoUrl('')} /> : <User size={34} className="text-gray-300" />}
         </div>
         <div className="flex-1 text-center sm:text-left space-y-1">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2"><h3 className="text-xl font-bold">{student.name || '—'}</h3><span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-700 text-white">{student.rollNumber || '—'}</span></div>

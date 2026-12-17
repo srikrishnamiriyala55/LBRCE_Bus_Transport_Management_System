@@ -26,10 +26,11 @@ public class TransferService {
  private final TransferRequestRepository transfers; private final TransportAllocationRepository allocations;
  private final BusRepository buses; private final BoardingPointsRepository points; private final AcademicYearRepository years;
  private final BusPassRepository passes; private final FeeRepository fees; private final NotificationService notifications; private final AuditService audits;
- public TransferService(TransferRequestRepository t,TransportAllocationRepository a,BusRepository b,BoardingPointsRepository p,AcademicYearRepository y,BusPassRepository bp,FeeRepository f,NotificationService n,AuditService au){transfers=t;allocations=a;buses=b;points=p;years=y;passes=bp;fees=f;notifications=n;audits=au;}
+ private final FeeService feeService;
+ public TransferService(TransferRequestRepository t,TransportAllocationRepository a,BusRepository b,BoardingPointsRepository p,AcademicYearRepository y,BusPassRepository bp,FeeRepository f,NotificationService n,AuditService au,FeeService feeService){transfers=t;allocations=a;buses=b;points=p;years=y;passes=bp;fees=f;notifications=n;audits=au;this.feeService=feeService;}
 
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse submitTransfer(Long studentId,TransferRequestDto req){
-  AcademicYear year=years.findByActiveTrue().orElseThrow(()->new BadRequestException("No active academic year found"));
+  AcademicYear year=years.lockActiveYear().orElseThrow(()->new BadRequestException("No active academic year found"));
   TransportAllocation current=allocations.findActiveForUpdate(studentId,year.getId()).orElseThrow(()->new BadRequestException("Transfer requires an active approved bus assignment"));
   if(!"ACTIVE".equalsIgnoreCase(current.getStudent().getStatus()))throw new BadRequestException("Only active students can request a transfer");
   if(!transfers.findByStudentIdAndAcademicYearIdAndStatusIn(studentId,year.getId(),ACTIVE).isEmpty()) throw new BadRequestException("You already have an active transfer request");
@@ -66,13 +67,24 @@ public class TransferService {
 
  private TransferResponse completeTransfer(TransferRequest t,String actor,boolean adminApproval){
   TransferStatus startingStatus=t.getStatus();
+  Fee fee = fees.findYearFeeForUpdate(t.getStudent().getId(), t.getAcademicYear().getId())
+          .orElseThrow(() -> new BadRequestException("Student fee record was not found"));
+  feeService.requireNoOpenOnlinePayment(fee.getId());
   TransportAllocation old=allocations.findActiveForUpdate(t.getStudent().getId(),t.getAcademicYear().getId()).orElseThrow(()->new BadRequestException("Original active assignment no longer exists"));
   if(!old.getBus().getId().equals(t.getCurrentBus().getId()))throw new BadRequestException("Student assignment changed after submission");
   if(t.getRequestedBoardingPoint().getBus()==null||!t.getRequestedBoardingPoint().getBus().getId().equals(t.getRequestedBus().getId())||t.getRequestedBoardingPoint().getStatus()!=EntityStatus.ACTIVE)throw new BadRequestException("Requested boarding point is no longer valid");long firstBus=Math.min(t.getCurrentBus().getId(),t.getRequestedBus().getId()),secondBus=Math.max(t.getCurrentBus().getId(),t.getRequestedBus().getId());Bus firstLocked=buses.findByIdForUpdate(firstBus).orElseThrow(()->new ResourceNotFoundException("Bus not found"));Bus secondLocked=buses.findByIdForUpdate(secondBus).orElseThrow(()->new ResourceNotFoundException("Bus not found"));Bus requestedLocked=t.getRequestedBus().getId().equals(firstLocked.getId())?firstLocked:secondLocked;ensureCapacity(requestedLocked);
   LocalDateTime now=LocalDateTime.now();t.setStatus(TransferStatus.NEW_INCHARGE_APPROVED);t.setNewInchargeDecisionAt(now);if(adminApproval){if(t.getOldInchargeDecisionAt()==null)t.setOldInchargeDecisionAt(now);t.setRemarks("Approved directly by Administrator after vacancy verification");}transfers.save(t);if(!adminApproval)audit(t,"INCHARGE",actor,TransferStatus.OLD_INCHARGE_APPROVED,t.getStatus());
   old.setStatus(EntityStatus.INACTIVE);old.setDeactivatedAt(now);allocations.saveAndFlush(old);TransportAllocation next=new TransportAllocation();next.setStudent(t.getStudent());next.setBus(requestedLocked);next.setBoardingPoint(t.getRequestedBoardingPoint());next.setAcademicYear(t.getAcademicYear());next.setStatus(EntityStatus.ACTIVE);next.setAllocatedAt(now);next.setCreatedAt(now);captureSnapshot(next,old,t,requestedLocked);allocations.saveAndFlush(next);
   recalc(old.getBus());recalc(t.getRequestedBus());
-  Fee fee=fees.findByStudentIdAndAcademicYearId(t.getStudent().getId(),t.getAcademicYear().getId()).orElseThrow(()->new BadRequestException("Student fee record was not found"));long total=t.getRequestedBoardingPoint().getFeeAmount()==null?0L:t.getRequestedBoardingPoint().getFeeAmount();if(total<=0)throw new BadRequestException("Requested boarding point does not have a valid fee");long paid=fee.getPaidAmount()==null?0L:fee.getPaidAmount();fee.setAllocation(next);fee.setTotalAmount(total);fee.setStatus(paid>=total?"PAID":paid>0?"PARTIALLY_PAID":"PENDING");fee.setPassEligible(paid*2>=total);fee.setUpdatedAt(now);fees.save(fee);
+  long total = t.getRequestedBoardingPoint().getFeeAmount() == null ? 0L : t.getRequestedBoardingPoint().getFeeAmount();
+  if (total <= 0) throw new BadRequestException("Requested boarding point does not have a valid fee");
+  long paid = fee.getPaidAmount() == null ? 0L : fee.getPaidAmount();
+  fee.setAllocation(next);
+  fee.setTotalAmount(total);
+  fee.setStatus(paid >= total ? "PAID" : paid > 0 ? "PARTIALLY_PAID" : "PENDING");
+  fee.setPassEligible(paid * 2 >= total);
+  fee.setUpdatedAt(now);
+  fees.save(fee);
   Optional<BusPass> previousPass=passes.findByStudentIdAndAcademicYearIdAndStatus(t.getStudent().getId(),t.getAcademicYear().getId(),PassStatus.ACTIVE);previousPass.ifPresent(p->{p.setStatus(PassStatus.REVOKED);p.setRevokedAt(now);p.setUpdatedAt(now);passes.save(p);});
   if(fee.isPassEligible()){
    BusPass replacement=new BusPass();
@@ -95,8 +107,8 @@ public class TransferService {
  }
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public void cancel(Long sid,Long id){TransferRequest t=locked(id);if(!t.getStudent().getId().equals(sid))throw new ForbiddenException("This transfer request is not yours");stage(t,TransferStatus.TRANSFER_REQUESTED);TransferStatus old=t.getStatus();t.setStatus(TransferStatus.CANCELLED);finishDecision(t,"Cancelled by student");audit(t,"STUDENT",t.getStudent().getRollNumber(),old,t.getStatus());}
  private TransferRequest locked(Long id){
+  AcademicYear active=years.lockActiveYear().orElseThrow(()->new BadRequestException("No active academic year is configured"));
   TransferRequest request=transfers.findByIdForUpdate(id).orElseThrow(()->new ResourceNotFoundException("Transfer request not found"));
-  AcademicYear active=years.findByActiveTrue().orElseThrow(()->new BadRequestException("No active academic year is configured"));
   if(request.getAcademicYear()==null||!request.getAcademicYear().getId().equals(active.getId()))throw new BadRequestException("Historical transfer requests are read-only. Create a request for the active academic year.");
   return request;
  }

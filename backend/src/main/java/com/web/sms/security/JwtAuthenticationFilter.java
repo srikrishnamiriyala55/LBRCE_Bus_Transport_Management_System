@@ -36,6 +36,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (claims.get("role",String.class)==null) throw new IllegalArgumentException("Missing role");
                     UserPrincipal userDetails=userDetailsService.loadUser(claims.getSubject(),com.web.sms.enums.Role.valueOf(claims.get("role",String.class)));
                     if(!userDetails.getId().equals(claims.get("id",Long.class)))throw new IllegalArgumentException("Account identity changed");
+                    Long version = claims.get("sessionVersion", Long.class);
+                    if (userDetails.getSessionVersion() != (version == null ? 0 : version)) {
+                        throw new IllegalArgumentException("Account session revoked");
+                    }
                     if (userDetails.isEnabled() && userDetails.isAccountNonLocked()
                             && userDetails.isAccountNonExpired() && userDetails.isCredentialsNonExpired()) {
                         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(

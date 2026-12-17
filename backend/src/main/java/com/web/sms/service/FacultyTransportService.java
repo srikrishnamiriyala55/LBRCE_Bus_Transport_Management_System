@@ -60,7 +60,10 @@ public class FacultyTransportService {
   return faculty.findByAcademicYearIdAndBusIdInOrderByNameAsc(selected.getId(), scope);
  }
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public FacultyTransport save(UserPrincipal actor,Long id,Long yearId,FacultyTransportRequest req){
-  AcademicYear y=year(yearId);if(!y.isActive())throw new BadRequestException("Historical faculty records are read-only; register a new allocation for the active year");
+  AcademicYear y = years.lockActiveYear().orElseThrow(() -> new BadRequestException("No active academic year"));
+  if (yearId != null && !yearId.equals(y.getId())) {
+   throw new BadRequestException("Historical faculty records are read-only; register a new allocation for the active year");
+  }
   FacultyTransport f=id==null?new FacultyTransport():faculty.findByIdForUpdate(id).orElseThrow(()->new ResourceNotFoundException("Faculty allocation not found"));
   if(id!=null){authorize(actor,f.getBusId(),f.getAcademicYearId());if(!y.getId().equals(f.getAcademicYearId())||!req.busId().equals(f.getBusId()))throw new BadRequestException("Edit within the allocated bus and academic year");}
   authorize(actor,req.busId(),y.getId());

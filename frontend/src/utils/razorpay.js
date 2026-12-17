@@ -20,6 +20,16 @@ export const loadRazorpayCheckout = () => new Promise((resolve, reject) => {
 
 export const apiMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback;
 
+export function notifyPaymentOutcome(addToast, payment) {
+  if (payment.status === 'SUCCESS') {
+    addToast('Payment verified and credited to the fee balance.', 'success');
+  } else if (payment.status === 'REFUNDED') {
+    addToast('Razorpay confirmed the full refund. The fee balance was not changed.', 'info');
+  } else {
+    addToast(payment.failureReason || 'This payment is awaiting reconciliation.', 'info');
+  }
+}
+
 export const openRazorpayCheckout = async ({ order, onSuccess, onFailure, onDismiss }) => {
   await loadRazorpayCheckout();
   const checkout = new window.Razorpay({

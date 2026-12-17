@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
 public interface BusApplicationRepository extends JpaRepository<BusApplication, Long> {
+    @Query("select a.student.id from BusApplication a where a.id = :id")
+    java.util.Optional<Long> findStudentId(@Param("id") Long id);
     long countByBoardingPointId(Long boardingPointId);
     List<BusApplication> findByStudentId(Long studentId);
     void deleteByStudentId(Long studentId);
@@ -27,6 +29,7 @@ public interface BusApplicationRepository extends JpaRepository<BusApplication, 
     @Query("select a from BusApplication a where a.id=:id")
     Optional<BusApplication> findByIdForUpdate(Long id);
     long countByStatus(ApplicationStatus status);
+    long countByAcademicYearIdAndStatusIn(Long academicYearId, List<ApplicationStatus> statuses);
     @Query("select a from BusApplication a left join fetch a.student left join fetch a.bus left join fetch a.boardingPoint left join fetch a.academicYear order by a.appliedAt desc")
     List<BusApplication> findAllForAdminList();
     @Query(value = "select a from BusApplication a where (:status is null or a.status=:status) and (:search is null or :search='' or lower(a.student.name) like lower(concat('%',:search,'%')) or lower(a.student.rollNumber) like lower(concat('%',:search,'%')) or lower(a.bus.busNumber) like lower(concat('%',:search,'%')) or lower(a.boardingPoint.stationName) like lower(concat('%',:search,'%')) or lower(a.academicYear.yearName) like lower(concat('%',:search,'%')))",

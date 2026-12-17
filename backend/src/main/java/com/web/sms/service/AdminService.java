@@ -20,11 +20,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.http.MediaType;
 
 import java.time.LocalDateTime;
 import java.time.LocalDate;
-import java.io.IOException;
 import java.util.List;
 
 @Service
@@ -33,6 +31,8 @@ public class AdminService {
     private DashboardReadService dashboardReads;
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.service.BusCapacityService capacity;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
 
     private final StudentRepository studentRepo;
@@ -89,6 +89,7 @@ public class AdminService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public com.web.sms.dto.response.BusResponse assignIncharge(Long busId,Long inchargeId,String actor){
+        AcademicYear activeYear=academicYearRepo.lockActiveYear().orElseThrow(()->new BadRequestException("No active academic year is configured"));
         Bus bus=busRepo.findByIdForUpdate(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));
         com.web.sms.entity.Incharge incharge=inchargeRepo.findByIdForUpdate(inchargeId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("In-Charge not found"));
         if(bus.getStatus()!=EntityStatus.ACTIVE)throw new BadRequestException("Only an active bus can receive an In-Charge");
@@ -97,7 +98,6 @@ public class AdminService {
         if(!existing.isEmpty()&&!existing.get(0).getId().equals(busId))throw new BadRequestException("This In-Charge is already assigned to "+existing.get(0).getBusNumber());
         ensureNoPendingBusWorkflow(busId);
         String old=bus.getIncharge()==null?null:bus.getIncharge().getTeacherId();
-        AcademicYear activeYear=academicYearRepo.findByActiveTrue().orElseThrow(()->new BadRequestException("No active academic year is configured"));
         busInchargeAssignmentRepo.findByBusIdAndStatus(busId,"ACTIVE").forEach(assignment->{assignment.setStatus("ENDED");assignment.setEndedAt(LocalDateTime.now());busInchargeAssignmentRepo.save(assignment);});
         bus.setIncharge(incharge);bus.setUpdatedAt(LocalDateTime.now());busRepo.saveAndFlush(bus);
         var history=busInchargeAssignmentRepo.findByBusIdAndInchargeIdAndAcademicYearId(busId,inchargeId,activeYear.getId()).orElseGet(com.web.sms.entity.BusInchargeAssignment::new);
@@ -108,6 +108,7 @@ public class AdminService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public com.web.sms.dto.response.BusResponse unassignIncharge(Long busId,String actor){
+        academicYearRepo.lockActiveYear();
         Bus bus=busRepo.findByIdForUpdate(busId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Bus not found"));
         if(bus.getIncharge()==null)return capacity.response(bus);
         ensureNoPendingBusWorkflow(busId);
@@ -202,6 +203,7 @@ public class AdminService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void deleteStudent(Long studentId,String actor){
+        academicYearRepo.lockActiveYear();
         // Production records are never physically deleted: applications,
         // allocations, fees, payments and passes are statutory/audit history.
         Student student=studentRepo.findByIdForUpdate(studentId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
@@ -217,10 +219,16 @@ public class AdminService {
 
     private void applyStudentDetails(Student s,UpdateStudentRequest req,String email){s.setName(req.getName().trim());s.setEmail(email);s.setPhoneNumber(req.getPhoneNumber().trim());s.setDob(req.getDob());s.setGender(req.getGender());s.setAddress(req.getAddress().trim());s.setBranch(req.getBranch().trim().toUpperCase());s.setYear(req.getYear());s.setSemester(req.getSemester());s.setBloodGroup(req.getBloodGroup());s.setParentName(req.getParentName().trim());s.setParentPhoneNumber(req.getParentPhoneNumber().trim());}
     private void validateAcademicProgress(String department,Integer year,Integer semester){if(year==null||semester==null||(semester+1)/2!=year)throw new BadRequestException("Semester must correspond to the selected study year");if("MBA".equalsIgnoreCase(department)&&year>2)throw new BadRequestException("MBA is a two-year programme; select year 1 or 2");}
-    private void storePhoto(Student student,MultipartFile photo,boolean required){if(photo==null||photo.isEmpty()){if(required)throw new BadRequestException("A student photo is required");return;}if(photo.getSize()>2L*1024*1024)throw new BadRequestException("Student photo must not exceed 2 MB");try{byte[] bytes=photo.getBytes();boolean jpeg=bytes.length>=3&&(bytes[0]&0xff)==0xff&&(bytes[1]&0xff)==0xd8&&(bytes[2]&0xff)==0xff;boolean png=bytes.length>=8&&(bytes[0]&0xff)==0x89&&bytes[1]==0x50&&bytes[2]==0x4e&&bytes[3]==0x47;if(!jpeg&&!png)throw new BadRequestException("Student photo must be a valid JPEG or PNG image");student.setPhotoData(bytes);student.setPhotoContentType(jpeg?MediaType.IMAGE_JPEG_VALUE:MediaType.IMAGE_PNG_VALUE);}catch(IOException e){throw new BadRequestException("Unable to read the student photo");}}
+    private void storePhoto(Student student, MultipartFile photo, boolean required) {
+        if (!required && (photo == null || photo.isEmpty())) return;
+        var image = UploadedImage.read(photo, "Student photo");
+        student.setPhotoData(image.bytes());
+        student.setPhotoContentType(image.contentType());
+    }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public StudentProfileResponse updateStudentStatus(Long studentId, String requestedStatus, String actor) {
+        var activeYear = academicYearRepo.lockActiveYear();
         Student student = studentRepo.findByIdForUpdate(studentId)
                 .orElseThrow(() -> new com.web.sms.exception.ResourceNotFoundException("Student not found"));
         String next = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase();
@@ -228,9 +236,12 @@ public class AdminService {
             throw new BadRequestException("Student status must be ACTIVE or INACTIVE");
         }
         String previous = student.getStatus();
+        if ("ARCHIVED".equalsIgnoreCase(previous)) throw new BadRequestException("Archived accounts require a new registration");
         if (next.equalsIgnoreCase(previous)) return StudentProfileResponse.fromStudent(student);
 
-        if ("INACTIVE".equals(next)) {
+        if ("INACTIVE".equals(next) || "INACTIVE".equalsIgnoreCase(previous)) {
+            activeYear.flatMap(year -> feeRepo.findYearFeeForUpdate(studentId, year.getId()))
+                    .ifPresent(fee -> fee.setPassEligible(false));
             LocalDateTime now = LocalDateTime.now();
             List<Bus> affectedBuses = new java.util.ArrayList<>();
             List<com.web.sms.entity.TransportAllocation> allocations = allocationRepo.findByStudentId(studentId);
@@ -268,6 +279,7 @@ public class AdminService {
             });
         }
 
+        student.revokeSessions();
         student.setStatus(next);
         Student saved = studentRepo.save(student);
         auditService.log(actor, "ADMIN", "STUDENT_STATUS_UPDATED", "STUDENT",
@@ -278,11 +290,13 @@ public class AdminService {
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public AcademicYear createAcademicYear(CreateAcademicYearRequest req) {
-        if (!req.getYearName().trim().matches("\\d{4}-\\d{2}")) {
+        String yearName = req.getYearName().trim();
+        if (!yearName.matches("\\d{4}-\\d{2}")) {
             throw new BadRequestException("Academic year must use the format YYYY-YY, for example 2027-28");
         }
-        if (academicYearRepo.findByYearName(req.getYearName()).isPresent()) {
-            throw new BadRequestException("Academic year " + req.getYearName() + " already exists");
+        List<AcademicYear> allYears = academicYearRepo.lockYearsForRollover();
+        if (allYears.stream().anyMatch(year -> year.getYearName().equals(yearName))) {
+            throw new BadRequestException("Academic year " + yearName + " already exists");
         }
 
         if(req.getStartDate()==null||req.getStartDate().isBlank()||req.getEndDate()==null||req.getEndDate().isBlank())throw new BadRequestException("Academic year start and end dates are required");
@@ -291,76 +305,71 @@ public class AdminService {
         if(start!=null&&end!=null&&!end.isAfter(start))throw new BadRequestException("Academic year end date must be after its start date");
         // A rollover closes operational access for the old year. Students keep
         // their accounts but must submit a new application in the new year.
-        AcademicYear current = academicYearRepo.findByActiveTrue().orElse(null);
-        java.util.List<com.web.sms.entity.StudentAcademicDetails> previousAcademicDetails = current == null
-                ? java.util.List.of() : studentAcademicDetailsRepo.findByAcademicYearId(current.getId());
-        java.util.List<String> renewalRollNumbers = new java.util.ArrayList<>();
+        AcademicYear current = allYears.stream().filter(AcademicYear::isActive).findFirst().orElse(null);
+        if (current != null && current.getStartDate() != null && !start.isAfter(current.getStartDate())) {
+            throw new BadRequestException("The new academic year must start after the current academic year starts");
+        }
         if (current != null) {
-            long pending = applicationRepo.findAllForAdminList().stream()
-                    .filter(a -> a.getAcademicYear().getId().equals(current.getId()))
-                    .filter(a -> a.getStatus() == ApplicationStatus.PENDING || a.getStatus() == ApplicationStatus.UNDER_REVIEW).count();
+            long pending = applicationRepo.countByAcademicYearIdAndStatusIn(current.getId(),
+                    List.of(ApplicationStatus.PENDING, ApplicationStatus.UNDER_REVIEW));
             if (pending > 0) throw new BadRequestException("Resolve " + pending + " pending application(s) before closing " + current.getYearName());
-            LocalDateTime now = LocalDateTime.now();
-            allocationRepo.findByAcademicYearIdAndStatus(current.getId(), EntityStatus.ACTIVE).forEach(a -> {
-                renewalRollNumbers.add(a.getStudent().getRollNumber());
-                a.setStatus(EntityStatus.INACTIVE);
-                a.setDeactivatedAt(now);
-            });
-            passRepo.findByAcademicYearIdAndStatus(current.getId(), PassStatus.ACTIVE).forEach(p -> { p.setStatus(PassStatus.EXPIRED); p.setRevokedAt(now); });
-            busRepo.findAll().forEach(bus -> { if (bus.getTotalSeats() != null) bus.setAvailableSeats(bus.getTotalSeats()); });
         }
-        List<AcademicYear> allYears = academicYearRepo.findAll();
         allYears.forEach(yearItem -> yearItem.setActive(false));
-        academicYearRepo.saveAll(allYears);
+        AcademicYear next = new AcademicYear();
+        next.setYearName(yearName);
+        next.setStartDate(start);
+        next.setEndDate(end);
+        next.setActive(true);
+        next.setCreatedAt(LocalDateTime.now());
 
-        AcademicYear y = new AcademicYear();
-        y.setYearName(req.getYearName());
-        if (req.getStartDate() != null && !req.getStartDate().isBlank()) {
-            y.setStartDate(start);
-        }
-        if (req.getEndDate() != null && !req.getEndDate().isBlank()) {
-            y.setEndDate(end);
-        }
-        y.setActive(true);
-        y.setCreatedAt(LocalDateTime.now());
-
-        AcademicYear saved = academicYearRepo.save(y);
-
-        // Create the new year's progression records. Completed programmes are
-        // retained as historical records but are not given an active renewal row.
-        for (var previous : previousAcademicDetails) {
-            Student student = previous.getStudent();
-            if (!"ACTIVE".equalsIgnoreCase(student.getStatus())) continue;
-            int programmeYears = "MBA".equalsIgnoreCase(previous.getBranch()) ? 2 : 4;
-            if (previous.getYear() >= programmeYears) {
-                previous.setStatus("COMPLETED");
-                student.setStatus("GRADUATED");
-                studentRepo.save(student);
-                studentAcademicDetailsRepo.save(previous);
-                continue;
-            }
-            int nextYear = previous.getYear() + 1;
-            int nextSemester = (nextYear * 2) - 1;
-            var next = studentAcademicDetailsService.upsert(student, saved, previous.getBranch(), nextYear, nextSemester);
-            student.setBranch(next.getBranch());
-            student.setYear(next.getYear());
-            student.setSemester(next.getSemester());
-            studentRepo.save(student);
-        }
-
-        // Notify all students who had a bus allocation in the previous year to renew
-        String newYearName = saved.getYearName();
-        renewalRollNumbers.forEach(rollNumber ->
-                notificationService.createNotification(
-                        rollNumber,
-                        "Bus Renewal Required for " + newYearName,
-                        "A new academic year (" + newYearName + ") has been activated. Your previous bus pass has expired. " +
-                        "Please renew your bus application for the new academic year. Contact the transport office if your academic details are not yet registered.",
-                        "RENEWAL"
-                )
-        );
+        AcademicYear saved = academicYearRepo.saveAndFlush(next);
+        LocalDateTime rolloverAt = LocalDateTime.now();
+        busInchargeAssignmentRepo.closePastAssignments(saved.getId(), rolloverAt);
+        busInchargeAssignmentRepo.copyCurrentBusAssignments(saved.getId(), rolloverAt);
+        if (current != null) closeYear(current.getId(), saved, rolloverAt);
 
         return saved;
+    }
+
+    private void closeYear(Long oldYear, AcademicYear next, LocalDateTime now) {
+        transferRepo.closePendingForYear(oldYear, now, List.of(TransferStatus.TRANSFER_REQUESTED,
+                TransferStatus.OLD_INCHARGE_APPROVED, TransferStatus.NEW_INCHARGE_APPROVED));
+        jdbc.update("""
+                update student s join student_academic_details d on d.student_id=s.id
+                set s.status='GRADUATED',s.updated_at=?,d.status='COMPLETED',d.updated_at=?
+                where d.academic_year_id=? and s.status='ACTIVE'
+                  and d.study_year >= case when upper(d.branch)='MBA' then 2 else 4 end
+                """, now, now, oldYear);
+        jdbc.update("""
+                insert into student_academic_details
+                    (student_id,academic_year_id,branch,study_year,semester,status,created_at,updated_at)
+                select d.student_id,?,d.branch,d.study_year+1,d.study_year*2+1,'ACTIVE',?,?
+                from student_academic_details d join student s on s.id=d.student_id
+                where d.academic_year_id=? and s.status='ACTIVE'
+                """, next.getId(), now, now, oldYear);
+        jdbc.update("""
+                update student s join student_academic_details d on d.student_id=s.id
+                set s.branch=d.branch,s.year=d.study_year,s.semester=d.semester,s.updated_at=?
+                where d.academic_year_id=?
+                """, now, next.getId());
+        jdbc.update("""
+                insert into notification(recipient_roll_number,title,message,type,is_read,created_at)
+                select distinct upper(s.student_id),?,?,'RENEWAL',false,?
+                from transport_allocation a join student s on s.id=a.student_id
+                where a.academic_year_id=? and a.status='ACTIVE' and s.status='ACTIVE'
+                """, "Bus Renewal Required for " + next.getYearName(),
+                "A new academic year has started. Your old pass has expired. Apply to renew your bus allocation.",
+                now, oldYear);
+        jdbc.update("""
+                update bus_pass set status='EXPIRED',revoked_at=?,updated_at=?
+                where academic_year_id=? and status='ACTIVE'
+                """, now, now, oldYear);
+        jdbc.update("""
+                update transport_allocation set status='INACTIVE',deactivated_at=?,updated_at=?
+                where academic_year_id=? and status='ACTIVE'
+                """, now, now, oldYear);
+        jdbc.update("update fee set pass_eligible=false where academic_year_id=? and pass_eligible=true",oldYear);
+        jdbc.update("update bus set available_seats=total_seats where total_seats is not null");
     }
 
 

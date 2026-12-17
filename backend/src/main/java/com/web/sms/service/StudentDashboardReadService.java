@@ -14,6 +14,7 @@ public class StudentDashboardReadService {
         var rows=jdbc.queryForList("""
           select s.name studentName,s.student_id rollNumber,s.status,
            y.id activeYearId,y.year_name academicYear,(d.id is not null) activeAcademicYearRegistered,
+           (s.photo_data is null or octet_length(s.photo_data)=0) registrationPhotoRequired,
            a.id allocationId,b.bus_number busNumber,b.starting_point startingPoint,b.ending_point endingPoint,bp.station_name boardingPoint,
            i.name inchargeName,i.designation inchargeDesignation,i.department inchargeBranch,i.phone_number inchargePhoneNumber,
            (i.photo_data is not null and octet_length(i.photo_data)>0) inchargePhotoAvailable,
@@ -28,8 +29,8 @@ public class StudentDashboardReadService {
            left join student_academic_details d on d.student_id=s.id and d.academic_year_id=y.id
            left join transport_allocation a on a.student_id=s.id and a.academic_year_id=y.id and a.status='ACTIVE'
            left join bus b on b.id=a.bus_id left join incharge i on i.id=b.incharge_id left join boarding_points bp on bp.id=a.boarding_point_id
-           left join fee f on f.student_id=s.id and f.academic_year_id=y.id
-           left join bus_pass p on p.id=(select max(p2.id) from bus_pass p2 where p2.student_id=s.id and p2.academic_year_id=y.id and p2.status='ACTIVE')
+           left join fee f on f.allocation_id=a.id and f.student_id=s.id and f.academic_year_id=y.id
+           left join bus_pass p on p.id=(select max(p2.id) from bus_pass p2 where p2.allocation_id=a.id and p2.status='ACTIVE')
            left join transport_allocation prev on prev.id=(select max(old.id) from transport_allocation old where old.student_id=s.id and old.academic_year_id<>y.id)
            left join academic_year py on py.id=prev.academic_year_id left join bus pb on pb.id=prev.bus_id left join boarding_points pbp on pbp.id=prev.boarding_point_id
           where s.id=:student
@@ -38,10 +39,13 @@ public class StudentDashboardReadService {
         var data=rows.getFirst();boolean active=data.remove("activeYearId")!=null,allocated=data.remove("allocationId")!=null,previous=data.remove("previousAllocationId")!=null;
         long used=((Number)data.get("usedTransfersCount")).longValue();
         boolean app=flag(data.get("hasActiveApplication")),transfer=flag(data.get("hasActiveTransfer"));
-        for(String key:new String[]{"hasActiveApplication","hasActiveTransfer","passEligible","activeAcademicYearRegistered","inchargePhotoAvailable"})data.put(key,flag(data.get(key)));
+        for(String key:new String[]{"hasActiveApplication","hasActiveTransfer","passEligible","activeAcademicYearRegistered","inchargePhotoAvailable","registrationPhotoRequired"})data.put(key,flag(data.get(key)));
         data.put("transportationStatus",!active?"NO_ACTIVE_ACADEMIC_YEAR":allocated?"ALLOCATED":"NOT_ALLOCATED");
-        data.put("previousYearAllocated",previous);data.put("needsRenewal",active&&previous&&!allocated&&!app);
-        data.put("canApply",active&&!allocated&&!app);data.put("canTransfer",active&&allocated&&!transfer&&used<2);data.put("transferLimitReached",used>=2);
+        boolean activeStudent = "ACTIVE".equalsIgnoreCase((String) data.get("status"));
+        data.put("previousYearAllocated",previous);data.put("needsRenewal",activeStudent&&active&&previous&&!allocated&&!app);
+        boolean eligibleToApply=activeStudent&&active&&flag(data.get("activeAcademicYearRegistered"))
+                &&!flag(data.get("registrationPhotoRequired"));
+        data.put("canApply",eligibleToApply&&!allocated&&!app);data.put("canTransfer",activeStudent&&active&&allocated&&!transfer&&used<2);data.put("transferLimitReached",used>=2);
         data.put("passStatus",data.get("passNumber")==null?"INACTIVE":"ACTIVE");
         DashboardResponse r=new DashboardResponse();r.setData(data);return r;
     }

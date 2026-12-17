@@ -19,7 +19,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     void deleteByStudentId(Long studentId);
     Optional<Payment> findByOrderIdAndStatus(String orderId, PaymentStatus status);
     boolean existsByFeeIdAndStatus(Long feeId, PaymentStatus status);
+    boolean existsByFeeIdAndStatusIn(Long feeId, List<PaymentStatus> statuses);
     Optional<Payment> findFirstByFeeIdAndStatusOrderByCreatedAtDesc(Long feeId, PaymentStatus status);
+    @Query("select p.fee.id from Payment p where p.orderId = :orderId")
+    Optional<Long> findFeeIdByOrderId(String orderId);
     @Query("""
         select p from Payment p
         join fetch p.student s

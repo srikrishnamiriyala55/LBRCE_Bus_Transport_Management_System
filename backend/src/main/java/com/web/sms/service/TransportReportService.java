@@ -36,12 +36,21 @@ public class TransportReportService {
     private final AcademicYearRepository academicYears;
     public TransportReportService(StudentRepository students, AcademicYearRepository academicYears){this.students=students;this.academicYears=academicYears;}
 
-    public Page<TransportReportRow> report(Long scopeBusId,TransportReportFilter f,Pageable pageable){
-        validate(f);return query(scopeBusId,f,pageable);
+    public Page<TransportReportRow> report(Long scopeBusId, TransportReportFilter f, Pageable pageable) {
+        return report(scopeBusId, f, pageable, null);
     }
 
-    public byte[] excel(Long scopeBusId,TransportReportFilter f,String title){
-        List<TransportReportRow> rows=exportRows(scopeBusId,f);
+    public Page<TransportReportRow> report(Long scopeBusId, TransportReportFilter f, Pageable pageable, Long actor) {
+        validate(f);
+        return query(scopeBusId, f, pageable, actor);
+    }
+
+    public byte[] excel(Long scopeBusId, TransportReportFilter f, String title) {
+        return excel(scopeBusId, f, title, null);
+    }
+
+    public byte[] excel(Long scopeBusId, TransportReportFilter f, String title, Long actor) {
+        List<TransportReportRow> rows = exportRows(scopeBusId, f, actor);
         try(SXSSFWorkbook wb=new SXSSFWorkbook(100);ByteArrayOutputStream out=new ByteArrayOutputStream()){
             Sheet sheet=wb.createSheet("Transport Report");sheet.createFreezePane(0,2);sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(1,Math.max(1,rows.size()+1),0,HEADERS.length-1));
             CellStyle titleStyle=wb.createCellStyle();titleStyle.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());titleStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);org.apache.poi.ss.usermodel.Font tf=wb.createFont();tf.setBold(true);tf.setColor(IndexedColors.WHITE.getIndex());tf.setFontHeightInPoints((short)14);titleStyle.setFont(tf);
@@ -54,8 +63,13 @@ public class TransportReportService {
         }catch(Exception e){throw new IllegalStateException("Unable to generate Excel report",e);}
     }
 
-    public byte[] pdf(Long scopeBusId,TransportReportFilter f,String title){
-        List<TransportReportRow> rows=exportRows(scopeBusId,f);ByteArrayOutputStream out=new ByteArrayOutputStream();
+    public byte[] pdf(Long scopeBusId, TransportReportFilter f, String title) {
+        return pdf(scopeBusId, f, title, null);
+    }
+
+    public byte[] pdf(Long scopeBusId, TransportReportFilter f, String title, Long actor) {
+        List<TransportReportRow> rows = exportRows(scopeBusId, f, actor);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document doc=new Document(PageSize.A3.rotate(),24,24,28,28);
         try{
             PdfWriter.getInstance(doc,out);doc.open();
@@ -94,8 +108,8 @@ public class TransportReportService {
         }
     }
 
-    private List<TransportReportRow> exportRows(Long scopeBusId,TransportReportFilter f){validate(f);Page<TransportReportRow> page=query(scopeBusId,f,PageRequest.of(0,EXPORT_LIMIT));if(page.getTotalElements()>EXPORT_LIMIT)throw new BadRequestException("Export exceeds 10,000 records. Apply more filters and try again");return page.getContent();}
-    private Page<TransportReportRow> query(Long scopeBusId,TransportReportFilter f,Pageable p){if(f.getAcademicYearId()==null)throw new BadRequestException("Academic year is compulsory for generating reports. Please select an academic year.");return students.transportReport(f.getAcademicYearId(),scopeBusId,clean(f.getBusNumber()),clean(f.getName()),clean(f.getRollNumber()),f.getYear(),f.getSemester(),upper(f.getPaymentStatus()),upper(f.getAccountStatus()),upper(f.getApplicationStatus()),upper(f.getTransferStatus()),clean(f.getDepartment()),f.getMinimumRemaining(),p);}
+    private List<TransportReportRow> exportRows(Long scopeBusId,TransportReportFilter f,Long actor){validate(f);Page<TransportReportRow> page=query(scopeBusId,f,PageRequest.of(0,EXPORT_LIMIT),actor);if(page.getTotalElements()>EXPORT_LIMIT)throw new BadRequestException("Export exceeds 10,000 records. Apply more filters and try again");return page.getContent();}
+    private Page<TransportReportRow> query(Long scopeBusId,TransportReportFilter f,Pageable p,Long actor){if(f.getAcademicYearId()==null)throw new BadRequestException("Academic year is compulsory for generating reports. Please select an academic year.");return students.transportReport(f.getAcademicYearId(),actor,scopeBusId,clean(f.getBusNumber()),clean(f.getName()),clean(f.getRollNumber()),f.getYear(),f.getSemester(),upper(f.getPaymentStatus()),upper(f.getAccountStatus()),upper(f.getApplicationStatus()),upper(f.getTransferStatus()),clean(f.getDepartment()),f.getMinimumRemaining(),p);}
     private void validate(TransportReportFilter f){if(f.getAcademicYearId()==null)throw new BadRequestException("Academic year is compulsory for generating reports. Please select an academic year.");if(f.getYear()!=null&&(f.getYear()<1||f.getYear()>4))throw new BadRequestException("Year must be between 1 and 4");if(f.getSemester()!=null&&(f.getSemester()<1||f.getSemester()>8))throw new BadRequestException("Semester must be between 1 and 8");if(f.getMinimumRemaining()!=null&&f.getMinimumRemaining()<0)throw new BadRequestException("Minimum remaining amount cannot be negative");}
     private String clean(String s){return s==null||s.isBlank()?null:s.trim();}private String upper(String s){String v=clean(s);return v==null?null:v.toUpperCase();}private String text(Object o){return o==null?"-":String.valueOf(o);}
     private Object[] values(TransportReportRow r){return new Object[]{r.getRollNumber(),r.getStudentName(),r.getDepartment(),r.getStudyYear(),r.getSemester(),r.getAccountStatus(),r.getBusNumber(),r.getBoardingPoint(),r.getTotalAmount(),r.getPaidAmount(),r.getRemainingAmount(),r.getPaymentStatus(),r.getApplicationStatus(),r.getTransferStatus()};}

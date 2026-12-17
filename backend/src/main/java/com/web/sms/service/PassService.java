@@ -7,8 +7,6 @@ import com.web.sms.enums.PassStatus;
 import com.web.sms.exception.ResourceNotFoundException;
 import com.web.sms.repository.AcademicYearRepository;
 import com.web.sms.repository.BusPassRepository;
-import com.web.sms.repository.StudentRepository;
-import com.web.sms.entity.Student;
 import com.web.sms.exception.ForbiddenException;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -27,21 +25,21 @@ import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.http.CacheControl;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.time.LocalDate;
 import java.util.Optional;
 
 @Service
 public class PassService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProfilePhotoService photos;
 
     private final BusPassRepository passRepo;
     private final AcademicYearRepository academicYearRepo;
-    private final StudentRepository studentRepo;
 
     @Value("${btms.pass.verification-url}")
     private String verificationUrl;
@@ -49,11 +47,9 @@ public class PassService {
     @Value("${btms.pass.frontend-verify-url}")
     private String frontendVerifyUrl;
 
-    public PassService(BusPassRepository passRepo, AcademicYearRepository academicYearRepo,
-                       StudentRepository studentRepo) {
+    public PassService(BusPassRepository passRepo, AcademicYearRepository academicYearRepo) {
         this.passRepo = passRepo;
         this.academicYearRepo = academicYearRepo;
-        this.studentRepo = studentRepo;
     }
 
     public PassResponse getStudentPass(Long studentId) {
@@ -105,17 +101,15 @@ public class PassService {
     private BusPass requireStudentAccess(BusPass pass,Long studentId){if(pass.getStudent()==null||!pass.getStudent().getId().equals(studentId))throw new ForbiddenException("This bus pass does not belong to your account");return pass;}
 
     public ResponseEntity<byte[]> studentPhotoResponse(Long studentId) {
-        Student student = studentRepo.findById(studentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
-        return photoResponse(student);
+        return photos.student(studentId);
     }
 
     public ResponseEntity<byte[]> passPhotoForAdmin(Long passId) {
-        return photoResponse(findPass(passId).getStudent());
+        return photos.student(findPass(passId).getStudent().getId());
     }
 
     public ResponseEntity<byte[]> passPhotoForIncharge(Long passId, Long busId) {
-        return photoResponse(requireBusAccess(findPass(passId), busId).getStudent());
+        return photos.student(requireBusAccess(findPass(passId), busId).getStudent().getId());
     }
 
     private BusPass findPass(Long passId) {
@@ -128,15 +122,6 @@ public class PassService {
             throw new ForbiddenException("This bus pass does not belong to your assigned bus");
         }
         return pass;
-    }
-
-    private ResponseEntity<byte[]> photoResponse(Student student) {
-        if (student == null || student.getPhotoData() == null || student.getPhotoData().length == 0) {
-            throw new ResourceNotFoundException("Student photo not found");
-        }
-        MediaType type = MediaType.parseMediaType(
-                student.getPhotoContentType() == null ? MediaType.IMAGE_JPEG_VALUE : student.getPhotoContentType());
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(student.getPhotoData());
     }
 
     private Image loadHeaderImage() {
@@ -229,10 +214,9 @@ public class PassService {
             photoCell.setHorizontalAlignment(Element.ALIGN_CENTER);
             photoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
 
-            if (entity.getStudent() != null && entity.getStudent().getPhotoData() != null
-                    && entity.getStudent().getPhotoData().length > 0) {
+            if (entity.getStudent() != null) {
                 try {
-                    Image photo = Image.getInstance(entity.getStudent().getPhotoData());
+                    Image photo = Image.getInstance(photos.student(entity.getStudent().getId()).getBody());
                     photo.scaleToFit(92, 108);
                     photo.setAlignment(Element.ALIGN_CENTER);
                     photoCell.addElement(photo);
@@ -389,10 +373,13 @@ public class PassService {
     }
 
     public PassResponse verifyPass(String token) {
-        BusPass pass = passRepo.findByVerificationToken(token)
-                .orElseThrow(() -> new ResourceNotFoundException("Invalid or revoked bus pass verification token"));
-
-        return PassResponse.fromBusPass(pass);
+        PassResponse response = PassResponse.fromBusPass(findValidPublicPass(token));
+        response.setPhoneNumber(null);
+        response.setVerificationToken(null);
+        response.setBranch(null);
+        response.setYear(null);
+        response.setSemester(null);
+        return response;
     }
 
     /**
@@ -400,8 +387,18 @@ public class PassService {
      * No authentication required – used by the QR-scan verification page.
      */
     public ResponseEntity<byte[]> passPhotoByToken(String token) {
-        BusPass pass = passRepo.findByVerificationToken(token)
-                .orElseThrow(() -> new ResourceNotFoundException("Invalid or revoked bus pass verification token"));
-        return photoResponse(pass.getStudent());
+        return photos.student(findValidPublicPass(token).getStudent().getId());
+    }
+
+    private BusPass findValidPublicPass(String token) {
+        LocalDate today = LocalDate.now();
+        return passRepo.findByVerificationToken(token)
+                .filter(pass -> pass.getStatus() == PassStatus.ACTIVE && pass.getRevokedAt() == null
+                        && pass.getValidFrom() != null && pass.getValidUntil() != null
+                        && !today.isBefore(pass.getValidFrom()) && !today.isAfter(pass.getValidUntil())
+                        && pass.getAcademicYear().isActive()
+                        && "ACTIVE".equalsIgnoreCase(pass.getStudent().getStatus())
+                        && pass.getAllocation().getStatus() == com.web.sms.enums.EntityStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("This pass is invalid, expired or revoked"));
     }
 }

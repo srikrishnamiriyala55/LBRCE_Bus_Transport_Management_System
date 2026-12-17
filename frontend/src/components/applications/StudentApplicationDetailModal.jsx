@@ -3,6 +3,7 @@ import Modal from '../common/Modal';
 import StatusBadge from '../common/StatusBadge';
 import LoadingSpinner from '../common/LoadingSpinner';
 import api from '../../utils/axios';
+import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 import { User, Phone, Mail, MapPin, Calendar, BookOpen, ShieldCheck, Bus, Heart } from 'lucide-react';
 
 export default function StudentApplicationDetailModal({
@@ -15,56 +16,31 @@ export default function StudentApplicationDetailModal({
   onEdit
 }) {
   const [student, setStudent] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [loadedCardUrl, setLoadedCardUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const actionable = ['PENDING', 'UNDER_REVIEW'].includes(application?.status);
+  const applicationPath = isOpen && application?.id ? `/${role}/applications/${application.id}` : null;
+  const { photoUrl, onPhotoError } = useProtectedPhoto(applicationPath ? `${applicationPath}/student-photo` : null);
+  const {
+    photoUrl: cardUrl, photoLoading: cardLoading, photoMissing: cardMissing, onPhotoError: onCardError
+  } = useProtectedPhoto(applicationPath && actionable ? `${applicationPath}/college-id` : null);
+  const canApprove = !loading && !error && Boolean(student) && (cardMissing || (cardUrl && loadedCardUrl === cardUrl));
 
   useEffect(() => {
-    let active = true;
-    let objectUrl = '';
-
-    if (isOpen && application?.id) {
-      setLoading(true);
-      setError('');
-      setStudent(null);
-      setPhotoUrl('');
-
-      const endpointPrefix = role === 'admin' ? '/admin' : '/incharge';
-
-      // 1. Fetch complete student details
-      api.get(`${endpointPrefix}/applications/${application.id}/student-details`)
-        .then((res) => {
-          if (active) {
-            setStudent(res.data);
-          }
-        })
-        .catch((err) => {
-          if (active) {
-            setError(err.response?.data?.message || 'Unable to load student profile');
-          }
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-
-      // 2. Fetch student photo
-      api.get(`${endpointPrefix}/applications/${application.id}/student-photo`, { responseType: 'blob' })
-        .then((res) => {
-          if (active && res.data) {
-            objectUrl = URL.createObjectURL(res.data);
-            setPhotoUrl(objectUrl);
-          }
-        })
-        .catch(() => {
-          // Photo not found or unavailable, fallback gracefully
-        });
-    }
-
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [isOpen, application?.id, role]);
+    setStudent(null);
+    setError('');
+    setLoadedCardUrl('');
+    if (!applicationPath) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    api.get(`${applicationPath}/student-details`, { signal })
+      .then(({ data }) => { if (!signal.aborted) setStudent(data); })
+      .catch(err => { if (!signal.aborted) setError(err.response?.data?.message || 'Unable to load student profile'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [applicationPath]);
 
   if (!isOpen || !application) return null;
 
@@ -110,6 +86,7 @@ export default function StudentApplicationDetailModal({
                     src={photoUrl}
                     alt={student?.name || application.studentName || 'Student'}
                     className="w-full h-full object-cover"
+                    onError={onPhotoError}
                   />
                 ) : (
                   <div className="flex flex-col items-center justify-center text-gray-400 p-2 text-center">
@@ -188,6 +165,20 @@ export default function StudentApplicationDetailModal({
               </div>
             </div>
 
+            {actionable && <section className="space-y-2 rounded-xl border border-gray-200 p-4">
+              <h4 className="text-sm font-semibold">College ID card</h4>
+              {cardUrl ? (
+                <img src={cardUrl} alt="Submitted college ID card" className="max-h-[65vh] max-w-full rounded border object-contain"
+                  onLoad={() => setLoadedCardUrl(cardUrl)} onError={onCardError} />
+              ) : cardLoading ? (
+                <p role="status" className="text-sm text-gray-600">Loading college ID…</p>
+              ) : cardMissing ? (
+                <p className="text-sm text-amber-800">No college ID on file. Check the student's identity before approving.</p>
+              ) : (
+                <p role="alert" className="text-sm text-red-700">The college ID could not be displayed. Reopen the application to try again.</p>
+              )}
+            </section>}
+
             {/* Bus Application Information */}
             <div className="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
@@ -261,10 +252,11 @@ export default function StudentApplicationDetailModal({
               Edit Application
             </button>
           )}
-          {onApprove && ['PENDING', 'UNDER_REVIEW'].includes(application.status) && (
+          {onApprove && actionable && (
             <button
               type="button"
-              className="btn-primary bg-green-600 hover:bg-green-700"
+              className="btn-primary bg-green-600 hover:bg-green-700 disabled:opacity-50"
+              disabled={!canApprove}
               onClick={() => {
                 onClose();
                 onApprove(application);

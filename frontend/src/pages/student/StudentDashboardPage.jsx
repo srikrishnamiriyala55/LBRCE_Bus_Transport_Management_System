@@ -14,7 +14,7 @@ const StudentDashboardPage = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { photoUrl: inchargePhotoUrl, photoLoading } = useProtectedPhoto(
+  const { photoUrl: inchargePhotoUrl, photoLoading, onPhotoError } = useProtectedPhoto(
     data?.inchargePhotoAvailable ? '/student/incharge/photo' : null
   );
 
@@ -52,7 +52,12 @@ const StudentDashboardPage = () => {
             <Link to="/student/transfers" className="btn-secondary">Track Transfer Request</Link>
           )}
           {!data?.canApply && !data?.canTransfer && !data?.hasActiveApplication && !data?.hasActiveTransfer && (
-            <p className="text-sm text-gray-500">No transportation action is currently available.</p>
+            <p className="text-sm text-gray-500">
+              {data?.status === 'GRADUATED' ? 'You can view your transportation history and pay outstanding fees from previous years.'
+                : data?.registrationPhotoRequired && data?.transportationStatus === 'NOT_ALLOCATED'
+                  ? 'Contact the transport office to add your profile photo before applying.'
+                : 'No transportation action is currently available.'}
+            </p>
           )}
         </div>
       </div>
@@ -77,7 +82,7 @@ const StudentDashboardPage = () => {
             ? <div className="flex items-center gap-3">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-gray-50 text-center text-xs text-gray-400">
                   {inchargePhotoUrl
-                    ? <img src={inchargePhotoUrl} alt={`${data.inchargeName} profile`} decoding="async" className="h-full w-full object-cover" />
+                    ? <img src={inchargePhotoUrl} alt={`${data.inchargeName} profile`} decoding="async" className="h-full w-full object-cover" onError={onPhotoError} />
                     : photoLoading ? <span role="status">Loading photo…</span> : 'Photo unavailable'}
                 </div>
                 <div className="min-w-0 space-y-0.5">
@@ -112,7 +117,8 @@ const StudentDashboardPage = () => {
             <div className="flex-1">
               <p className="text-sm font-medium text-gray-500 mb-1">Fee Status</p>
               <div className="mt-1 mb-3">
-                <StatusBadge status={data?.feeStatus || 'UNPAID'} />
+                {data?.feeStatus ? <StatusBadge status={data.feeStatus} />
+                  : <span className="text-sm text-gray-500">No current bus fee</span>}
               </div>
               {data?.totalFee != null && (
                 <div className="space-y-1 text-sm">

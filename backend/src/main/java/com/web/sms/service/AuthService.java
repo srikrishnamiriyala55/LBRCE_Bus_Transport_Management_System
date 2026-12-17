@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private ProfilePhotoService photos;
     // Allows a resend shortly after the five-minute code expires. The challenge itself cannot authenticate.
     private static final long LOGIN_CHALLENGE_LIFETIME_MS = 10 * 60 * 1000L;
     @org.springframework.beans.factory.annotation.Autowired
@@ -107,7 +109,8 @@ public class AuthService {
     }
 
     @Transactional
-    public StudentProfileResponse registerStudent(StudentRegistrationRequest request, org.springframework.web.multipart.MultipartFile photo) {
+    public StudentProfileResponse registerStudent(StudentRegistrationRequest request,
+            org.springframework.web.multipart.MultipartFile photo, org.springframework.web.multipart.MultipartFile collegeId) {
         String studentId = request.getRollNumber().trim().toUpperCase();
         String email = request.getEmail().trim().toLowerCase();
         try { if (!email.equals(tokenProvider.getVerifiedClaims(request.getEmailVerificationToken(), "REGISTRATION_OTP").get("email", String.class))) throw new BadRequestException("Verify the email address used for registration"); }
@@ -121,6 +124,10 @@ public class AuthService {
             }
         }
 
+        var portrait = UploadedImage.read(photo, "Student photo");
+        var proof = UploadedImage.read(collegeId, "College ID card");
+        AcademicYear activeYear = academicYearRepository.lockActiveYear()
+                .orElseThrow(() -> new BadRequestException("Registration is temporarily unavailable because no active academic year is configured"));
         Student student = new Student();
         student.setRollNumber(studentId);
         student.setName(request.getName().trim());
@@ -136,19 +143,15 @@ public class AuthService {
         student.setParentName(request.getParentName().trim());
         student.setParentPhoneNumber(request.getParentPhoneNumber().trim());
         student.setPassword(passwordEncoder.encode(request.getPassword()));
-        storePhoto(student, photo);
+        student.setPhotoData(portrait.bytes());
+        student.setPhotoContentType(portrait.contentType());
         student.setStatus("ACTIVE");
         Student saved = studentRepository.save(student);
-        AcademicYear activeYear = academicYearRepository.findByActiveTrue()
-                .orElseThrow(() -> new BadRequestException("Registration is temporarily unavailable because no active academic year is configured"));
+        photos.storeCollegeId(saved.getId(), proof);
         StudentAcademicDetails details = studentAcademicDetailsService.upsert(saved, activeYear, request.getBranch(), request.getYear(), request.getSemester());
         return StudentProfileResponse.fromStudent(saved, details);
     }
 
-    private void storePhoto(Student student, org.springframework.web.multipart.MultipartFile photo) {
-        if (photo == null || photo.isEmpty() || photo.getSize() > 2L * 1024 * 1024) throw new BadRequestException("A JPEG or PNG student photo up to 2 MB is required");
-        try { byte[] b = photo.getBytes(); boolean jpeg=b.length>=3&&(b[0]&255)==255&&(b[1]&255)==216&&(b[2]&255)==255; boolean png=b.length>=8&&(b[0]&255)==137&&b[1]==80&&b[2]==78&&b[3]==71; if(!jpeg&&!png)throw new BadRequestException("Student photo must be a valid JPEG or PNG image"); student.setPhotoData(b);student.setPhotoContentType(jpeg?"image/jpeg":"image/png"); } catch (java.io.IOException e) { throw new BadRequestException("Unable to read the student photo"); }
-    }
 
     public boolean studentRollNumberExists(String rollNumber) {
         if (rollNumber == null) return false;
@@ -163,6 +166,7 @@ public class AuthService {
     }
 
     private void validateNewStudent(String studentId, String email) {
+        if (identities.isStaffLoginId(studentId)) throw new BadRequestException("This roll number is not available");
         if (studentRepository.existsByRollNumber(studentId)) {
             throw new BadRequestException("An account already exists for student ID " + studentId);
         }

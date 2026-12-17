@@ -40,6 +40,7 @@ public class JwtTokenProvider {
                 .claim("role", user.getRole().name())
                 .claim("name", user.getName())
                 .claim("id", user.getId())
+                .claim("sessionVersion", user.getSessionVersion())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(getSigningKey())

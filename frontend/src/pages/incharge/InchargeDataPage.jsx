@@ -9,7 +9,7 @@ import PassViewerModal from '../../components/passes/PassViewerModal';
 import Modal from '../../components/common/Modal';
 import { useToast } from '../../components/common/Toast';
 import { formatINR } from '../../utils/currency';
-import { apiMessage, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 import { downloadPaymentsCsv, downloadPaymentsPdf } from '../../utils/paymentRecordsExport';
 
 const localToday = () => {
@@ -121,8 +121,8 @@ export default function InchargeDataPage({ type }) {
         onFailure: async (message, failure) => { try { await api.post('/incharge/payments/attempt-status', { orderId: order.orderId, paymentId: failure?.metadata?.payment_id, status: 'FAILED', errorCode: failure?.code, description: message }); } catch { /* webhook will retry failed-event delivery */ } addToast(message, 'error'); setOnlineProcessing(false); },
         onSuccess: async response => {
           try {
-            await api.post('/incharge/payments/verify', { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature });
-            addToast('Online payment verified and the student fee was updated', 'success');
+            const { data: payment } = await api.post('/incharge/payments/verify', { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature });
+            notifyPaymentOutcome(addToast, payment);
             setOnlineFee(null); setOnlineAmount(''); load();
           } catch (error) { addToast(apiMessage(error, 'Payment verification failed'), 'error'); }
           finally { setOnlineProcessing(false); }
@@ -234,7 +234,7 @@ export default function InchargeDataPage({ type }) {
           <SearchField className="xl:col-span-2" placeholder="Search by student, roll number, transaction ID, contact or amount" value={passSearch} onChange={event => setPassSearch(event.target.value)}/>
           <label className="text-xs font-medium text-gray-600">From date<input type="date" className="input-field mt-1" value={paymentFilters.fromDate} max={paymentFilters.toDate && paymentFilters.toDate < today ? paymentFilters.toDate : today} onChange={event => setPaymentFilters(current => ({ ...current, fromDate: event.target.value }))}/></label>
           <label className="text-xs font-medium text-gray-600">To date<input type="date" className="input-field mt-1" value={paymentFilters.toDate} min={paymentFilters.fromDate || undefined} max={today} onChange={event => setPaymentFilters(current => ({ ...current, toDate: event.target.value }))}/></label>
-          <select className="input-field" aria-label="Payment status" value={paymentFilters.status} onChange={event => setPaymentFilters(current => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select>
+          <select className="input-field" aria-label="Payment status" value={paymentFilters.status} onChange={event => setPaymentFilters(current => ({ ...current, status: event.target.value }))}><option value="">All statuses</option>{['SUCCESS','INITIATED','PENDING','FAILED','CANCELLED','REFUNDED','RECONCILIATION_REQUIRED'].map(status => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select>
           <select className="input-field" aria-label="Payment mode" value={paymentFilters.mode} onChange={event => setPaymentFilters(current => ({ ...current, mode: event.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select>
           <button type="button" className="btn-secondary" onClick={() => { setPassSearch(''); setAcademicYearId(''); setBranch(''); setStudyYear(''); setPaymentFilters(initialPaymentFilters); }}>Clear filters</button>
         </div>

@@ -13,6 +13,9 @@ import java.util.Optional;
 
 public interface FeeRepository extends JpaRepository<Fee, Long> {
     Optional<Fee> findByStudentIdAndAcademicYearId(Long studentId, Long academicYearId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from Fee f where f.student.id = :studentId and f.academicYear.id = :academicYearId")
+    Optional<Fee> findYearFeeForUpdate(Long studentId, Long academicYearId);
     List<Fee> findByStudentId(Long studentId);
     void deleteByStudentId(Long studentId);
     Page<Fee> findByStatus(String status, Pageable pageable);

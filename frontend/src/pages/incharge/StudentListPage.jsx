@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Edit2, Eye } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
@@ -11,6 +11,9 @@ import StudyFilters from '../../components/common/StudyFilters';
 export default function StudentListPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [nextOffset, setNextOffset] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const activeSignal = useRef(null);
   const [filters, setFilters] = useState({ search: '', branch: '', year: '', paymentStatus: '', passStatus: '', academicYearId: '' });
   const [academicYears, setAcademicYears] = useState([]);
   const [yearsLoaded, setYearsLoaded] = useState(false);
@@ -43,28 +46,35 @@ export default function StudentListPage() {
     return () => { active = false; };
   }, [addToast]);
 
-  const load = async (signal) => {
-    setLoading(true);
+  const load = async (signal, offset = 0) => {
+    setLoading(offset === 0);
+    setLoadingMore(offset > 0);
     try {
       const q = new URLSearchParams({
-        unpaged: 'true',
+        offset: String(offset),
         ...Object.fromEntries(Object.entries({ ...filters, search: searchTerm }).filter(([, v]) => v !== ''))
       });
       const r = await api.get(`/incharge/students?${q}`, { signal });
       if (signal.aborted) return;
-      setRows(r.data.content || []);
+      const records = Array.isArray(r.data) ? r.data : (r.data.content || []);
+      setRows(previous => offset === 0 ? records : [...previous, ...records]);
+      setNextOffset(Number(r.headers['x-next-offset']) || null);
     } catch (e) {
       if (signal.aborted) return;
-      setRows([]);
+      if (offset === 0) setRows([]);
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
     } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   };
 
   useEffect(() => {
     if (!yearsLoaded) return;
     const controller = new AbortController();
+    activeSignal.current = controller.signal;
     load(controller.signal);
     return () => controller.abort();
   }, [searchTerm, filters.branch, filters.year, filters.paymentStatus, filters.passStatus, filters.academicYearId, yearsLoaded, revision]);
@@ -165,7 +175,9 @@ export default function StudentListPage() {
             <option value="INACTIVE">INACTIVE</option>
           </select>
         </div>
-        <DataTable columns={columns} data={rows} loading={loading} searchable={false} />
+        <DataTable columns={columns} data={rows} loading={loading} searchable={false}
+          scrollKey={JSON.stringify({ ...filters, search: searchTerm, revision })}
+          loadMore={nextOffset ? () => load(activeSignal.current, nextOffset) : undefined} loadingMore={loadingMore} />
       </div>
 
       <StudentFormModal

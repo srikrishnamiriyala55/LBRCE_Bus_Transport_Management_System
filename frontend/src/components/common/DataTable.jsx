@@ -4,7 +4,8 @@ import { Search, X } from 'lucide-react';
 import EmptyState from './EmptyState';
 import LoadingSpinner from './LoadingSpinner';
 
-const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', searchable = false, searchPlaceholder = 'Search these records...' }) => {
+const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', searchable = false, searchPlaceholder = 'Search these records...',
+  loadMore, loadingMore = false, scrollKey }) => {
   const [search, setSearch] = useState('');
   const filteredData = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
@@ -27,7 +28,7 @@ const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', sea
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     virtualizer.measure();
-  }, [filteredData]);
+  }, [scrollKey, search]);
   const visible = virtual ? virtualizer.getVirtualItems() : filteredData.map((_, index) => ({ index, key: index }));
   const top = virtual && visible.length ? visible[0].start : 0;
   const bottom = virtual && visible.length ? Math.max(0, virtualizer.getTotalSize() - visible[visible.length - 1].end) : 0;
@@ -56,6 +57,9 @@ const DataTable = ({ columns, data, loading, emptyMessage = 'No data found', sea
         />
         {search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"><X size={17} /></button>}
       </div>}
+      {loadMore && <button type="button" className="btn-secondary" onClick={loadMore} disabled={loadingMore}>
+        {loadingMore ? 'Loading…' : 'Load more records'}
+      </button>}
       {filteredData.length === 0 ? <EmptyState title="No Matching Records" message="No records match the entered search." /> : <div ref={scrollRef} style={virtual ? { maxHeight: '70vh', overflowAnchor: 'none' } : undefined} className="w-full overflow-auto overscroll-x-contain rounded-lg border border-gray-200" role="region" aria-label={`Scrollable data table, ${filteredData.length} matching records`} tabIndex="0">
       <table aria-rowcount={filteredData.length + 1} className="min-w-max w-full divide-y divide-gray-200 bg-white">
         <thead className="sticky top-0 z-10 bg-gray-50">

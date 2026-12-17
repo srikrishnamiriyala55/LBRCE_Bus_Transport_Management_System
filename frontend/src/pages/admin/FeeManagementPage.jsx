@@ -8,7 +8,7 @@ import { useToast } from '../../components/common/Toast';
 import { formatINR } from '../../utils/currency';
 import Modal from '../../components/common/Modal';
 import { CreditCard } from 'lucide-react';
-import { apiMessage, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 
 const FeeManagementPage = () => {
   const [fees, setFees] = useState([]);
@@ -136,12 +136,12 @@ const FeeManagementPage = () => {
         onFailure: async (message, failure) => { try { await api.post('/admin/payments/attempt-status', { orderId: order.orderId, paymentId: failure?.metadata?.payment_id, status: 'FAILED', errorCode: failure?.code, description: message }); } catch { /* webhook will retry failed-event delivery */ } addToast(message, 'error'); setOnlineProcessing(false); },
         onSuccess: async response => {
           try {
-            await api.post('/admin/payments/verify', {
+            const { data: payment } = await api.post('/admin/payments/verify', {
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature
             });
-            addToast('Online payment verified and the student fee was updated', 'success');
+            notifyPaymentOutcome(addToast, payment);
             setOnlineFee(null);
             setOnlineAmount('');
             await fetchFees(new AbortController().signal);

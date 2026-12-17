@@ -16,6 +16,28 @@ public class TransportReadService {
     private final NamedParameterJdbcTemplate jdbc;
     public TransportReadService(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    public static final int CHUNK_SIZE = 250;
+
+    private String chunkClause(Long offset) {
+        if (offset == null) return "";
+        if (offset < 0) throw new com.web.sms.exception.BadRequestException("Invalid record offset");
+        return " limit " + (CHUNK_SIZE + 1) + " offset :chunkOffset";
+    }
+
+    public List<StudentProfileResponse> studentChunk(String search, String branch, Long year, Integer studyYear, Long offset) {
+        return studentProfiles(search, branch, year, null, studyYear, offset);
+    }
+
+    public List<ApplicationResponse> applicationChunk(Long year, Long bus, String status, String search,
+            String branch, Integer studyYear, Long actor, Long offset) {
+        return applicationRows(year, bus, null, status, search, branch, studyYear, actor, offset);
+    }
+
+    public List<InchargeStudentResponse> staffStudentChunk(Long actor, Long year, String search, String branch,
+            Integer studyYear, Long point, String payment, String pass, Long offset) {
+        return studentRows(null, year, search, branch, studyYear, point, payment, pass, actor, offset);
+    }
+
     private <T> List<T> list(String sql, MapSqlParameterSource p, Class<T> type) {
         return jdbc.query(sql, p, BeanPropertyRowMapper.newInstance(type));
     }
@@ -71,13 +93,64 @@ public class TransportReadService {
                 """, new MapSqlParameterSource("ids", busIds), BoardingPointResponse.class);
     }
 
-    public Set<Long> allowedHistoryYears(Long student,Long incharge){
-        return new HashSet<>(jdbc.query("select distinct a.academic_year_id from transport_allocation a join bus_incharge_assignment h on h.bus_id=a.bus_id and h.academic_year_id=a.academic_year_id where a.student_id=:student and h.incharge_id=:incharge",
-            new MapSqlParameterSource("student",student).addValue("incharge",incharge),(rs,n)->rs.getLong(1)));
+    private static String managed(String bus, String year, String at) {
+        return """
+                exists(select 1 from bus_incharge_assignment h
+                    join bus scoped_bus on scoped_bus.id=h.bus_id
+                    join academic_year scoped_year on scoped_year.id=h.academic_year_id
+                    where h.incharge_id=:incharge and h.bus_id=%s and h.academic_year_id=%s
+                      and ((scoped_year.active=true and scoped_bus.incharge_id=h.incharge_id
+                            and h.status='ACTIVE' and h.ended_at is null)
+                         or (scoped_year.active=false
+                            and (%s>=h.assigned_at or h.assigned_by in ('MIGRATION','ROLLOVER_BACKFILL'))
+                            and (h.ended_at is null or %s<=h.ended_at))))
+                """.formatted(bus, year, at, at);
     }
-    public boolean canViewPass(Long pass,Long incharge){
-        Long count=jdbc.queryForObject("select count(*) from bus_pass p join transport_allocation a on a.id=p.allocation_id where p.id=:pass and exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=p.academic_year_id and h.incharge_id=:incharge)",
-            Map.of("pass",pass,"incharge",incharge),Long.class);return count!=null&&count>0;
+
+    public Set<Long> allowedHistoryYears(Long student, Long incharge) {
+        return new HashSet<>(jdbc.query("select distinct a.academic_year_id from transport_allocation a where a.student_id=:student and "
+                + managed("a.bus_id","a.academic_year_id","a.allocated_at"),
+                Map.of("student",student,"incharge",incharge),(rs,n)->rs.getLong(1)));
+    }
+
+    public boolean canViewPass(Long pass, Long incharge) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from bus_pass p join transport_allocation a on a.id=p.allocation_id where p.id=:id and "
+                + managed("a.bus_id","p.academic_year_id","coalesce(p.generated_at,p.created_at)") + ")",
+                Map.of("id",pass,"incharge",incharge),Boolean.class));
+    }
+
+    public boolean canViewApplication(Long application, Long incharge) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from bus_application a where a.id=:id and "
+                + managed("a.bus_id","a.academic_year_id","a.applied_at") + ")",
+                Map.of("id",application,"incharge",incharge),Boolean.class));
+    }
+
+    public boolean canManageFee(Long fee, Long incharge) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists(select 1 from fee f join transport_allocation a on a.id=f.allocation_id
+                where f.id=:id and
+                """ + managed("a.bus_id","f.academic_year_id","a.allocated_at") + ")",
+                Map.of("id",fee,"incharge",incharge),Boolean.class));
+    }
+
+    List<ApplicationResponse> historyApplications(Long student, Long actor) {
+        return applicationRows(null,null,student,null,null,null,null,actor);
+    }
+
+    List<FeeResponse> historyFees(Long student, Long actor) {
+        return feeRows(null,null,student,null,actor,null,null);
+    }
+
+    List<PassResponse> historyPasses(Long student, Long actor) {
+        return passRows(null,null,student,null,actor,null,null);
+    }
+
+    List<TransferResponse> historyTransfers(Long student, Long actor) {
+        return transferRows(null,null,student,null,null,null,actor);
+    }
+
+    List<PaymentResponse> historyPayments(Long student, Long actor) {
+        return paymentRows(null,null,student,null,null,null,null,null,actor,null,null);
     }
     public List<StudentProfileResponse> students(String search,String branch,Long year) {
         return students(search,branch,year,null);
@@ -90,6 +163,10 @@ public class TransportReadService {
         return studentProfiles(null,null,activeYearId(),student,null).stream().findFirst().orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
     }
     private List<StudentProfileResponse> studentProfiles(String search,String branch,Long year,Long student,Integer studyYear) {
+        return studentProfiles(search, branch, year, student, studyYear, null);
+    }
+
+    private List<StudentProfileResponse> studentProfiles(String search,String branch,Long year,Long student,Integer studyYear, Long offset) {
         return list("""
           select s.id,s.student_id roll_number,s.name,s.email,s.phone_number,s.dob,s.gender,s.address,
            case when :year is null then s.branch else coalesce(d.branch,s.branch) end branch,
@@ -106,7 +183,7 @@ public class TransportReadService {
              case when :year is null then s.year else d.study_year end,
              case when :year is null then s.semester else d.semester end)) like :search)
           order by s.student_id,s.id
-          """,academicFilters(scope(year,null,student),branch,studyYear).addValue("search",term(search)),StudentProfileResponse.class);
+          """ + chunkClause(offset),academicFilters(scope(year,null,student),branch,studyYear).addValue("search",term(search)).addValue("chunkOffset", offset),StudentProfileResponse.class);
     }
 
     public List<BusResponse> buses(Long year,boolean activeOnly,Long busId) {
@@ -137,6 +214,11 @@ public class TransportReadService {
 
     private List<ApplicationResponse> applicationRows(Long year, Long bus, Long student, String status,
             String search, String branch, Integer studyYear, Long incharge) {
+        return applicationRows(year, bus, student, status, search, branch, studyYear, incharge, null);
+    }
+
+    private List<ApplicationResponse> applicationRows(Long year, Long bus, Long student, String status,
+            String search, String branch, Integer studyYear, Long incharge, Long offset) {
         return list("""
           select a.id,a.bus_id,a.boarding_point_id,a.student_id,
            coalesce(nullif(trim(a.student_name_snapshot),''),s.name) student_name,
@@ -150,22 +232,31 @@ public class TransportReadService {
            join boarding_points p on p.id=a.boarding_point_id join academic_year y on y.id=a.academic_year_id
            left join student_academic_details d on d.student_id=a.student_id and d.academic_year_id=a.academic_year_id
           where (:year is null or a.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
-           and (:incharge is null or exists(select 1 from bus_incharge_assignment h
-             where h.bus_id=a.bus_id and h.academic_year_id=a.academic_year_id and h.incharge_id=:incharge))
+           and (:incharge is null or %s)
            and (:student is null or a.student_id=:student) and (:status is null or a.status=:status)
            and (:search is null or lower(concat_ws(' ',s.name,s.student_id,b.bus_number,p.station_name,y.year_name,a.status,
              a.student_name_snapshot,a.roll_number_snapshot,a.bus_number_snapshot,a.boarding_point_snapshot)) like :search)
             and (:branch is null or lower(coalesce(d.branch,s.branch))=:branch)
             and (:studyYear is null or coalesce(d.study_year,s.year)=:studyYear)
           order by a.applied_at desc,a.id desc
-          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge)
-                .addValue("status",status).addValue("search",term(search)),ApplicationResponse.class);
+          """.formatted(managed("a.bus_id","a.academic_year_id","a.applied_at")) + chunkClause(offset),academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge)
+                .addValue("status",status).addValue("search",term(search)).addValue("chunkOffset", offset),ApplicationResponse.class);
     }
 
     public Map<String,Long> applicationSummary(Long year,Long bus) {
+        return applicationSummary(year,bus,null);
+    }
+
+    public Map<String,Long> applicationSummary(Long year,Long bus,Long actor) {
         Map<String,Long> result=new LinkedHashMap<>();
-        jdbc.query("select status,count(*) n from bus_application where (:year is null or academic_year_id=:year) and (:bus is null or bus_id=:bus) group by status",
-          scope(year,bus,null),rs->{ result.put(rs.getString("status").toLowerCase(Locale.ROOT),rs.getLong("n")); });
+        jdbc.query("""
+                select a.status,count(*) n from bus_application a
+                where (:year is null or a.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
+                  and (:incharge is null or %s)
+                group by a.status
+                """.formatted(managed("a.bus_id","a.academic_year_id","a.applied_at")),
+                scope(year,bus,null).addValue("incharge",actor),
+                rs -> { result.put(rs.getString("status").toLowerCase(Locale.ROOT),rs.getLong("n")); });
         long total=result.values().stream().mapToLong(Long::longValue).sum();
         for(var status:com.web.sms.enums.ApplicationStatus.values())result.putIfAbsent(status.name().toLowerCase(Locale.ROOT),0L);
         result.put("registered",total);result.put("total",total);return result;
@@ -186,19 +277,21 @@ public class TransportReadService {
           select f.id,y.year_name academic_year,f.total_amount,coalesce(f.paid_amount,0) paid_amount,
             greatest(0,f.total_amount-coalesce(f.paid_amount,0)) remaining_amount,
             case when f.total_amount>0 then coalesce(f.paid_amount,0)*100.0/f.total_amount else 0 end paid_percentage,
-            f.status,f.pass_eligible,s.student_id roll_number,s.name student_name,f.created_at,f.updated_at
+            f.status,coalesce(f.pass_eligible and y.active=true and a.status='ACTIVE',false) pass_eligible,
+            y.active current_academic_year,coalesce(y.active=true and a.status='ACTIVE',false) current_allocation,
+            s.student_id roll_number,s.name student_name,f.created_at,f.updated_at
           from fee f join student s on s.id=f.student_id join academic_year y on y.id=f.academic_year_id
             left join transport_allocation a on a.id=f.allocation_id
            left join student_academic_details d on d.student_id=f.student_id and d.academic_year_id=f.academic_year_id
           where (:year is null or f.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
-            and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=f.academic_year_id and h.incharge_id=:incharge))
+            and (:incharge is null or %s)
             and (:student is null or f.student_id=:student)
             and (:search is null or lower(concat_ws(' ',s.student_id,s.name,y.year_name,f.status,f.total_amount,f.paid_amount,
               greatest(0,f.total_amount-coalesce(f.paid_amount,0)))) like :search)
             and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
             and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
           order by y.start_date desc,s.student_id,f.id
-          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),FeeResponse.class);
+          """.formatted(managed("a.bus_id","f.academic_year_id","a.allocated_at")),academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),FeeResponse.class);
     }
 
     public List<PassResponse> passes(Long year,Long bus,Long student,String search) {
@@ -229,19 +322,23 @@ public class TransportReadService {
             join transport_allocation a on a.id=p.allocation_id join bus b on b.id=a.bus_id join boarding_points bp on bp.id=a.boarding_point_id
            left join student_academic_details d on d.student_id=p.student_id and d.academic_year_id=p.academic_year_id
           where (:year is null or p.academic_year_id=:year) and (:bus is null or a.bus_id=:bus)
-            and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=p.academic_year_id and h.incharge_id=:incharge))
+            and (:incharge is null or %s)
             and (:student is null or p.student_id=:student)
             and (:search is null or lower(concat_ws(' ',p.pass_number,s.name,s.student_id,b.bus_number,a.bus_number_snapshot,p.status)) like :search)
             and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
             and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
           order by y.start_date desc,s.student_id,p.id desc
-          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),PassResponse.class);
+          """.formatted(managed("a.bus_id","p.academic_year_id","coalesce(p.generated_at,p.created_at)")),academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)),PassResponse.class);
     }
     public List<InchargeStudentResponse> inchargeStudents(Long bus,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass) {
         return studentRows(bus,year,search,branch,studyYear,point,payment,pass,null);
     }
     public List<InchargeStudentResponse> staffStudents(Long actor,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass){return studentRows(null,year,search,branch,studyYear,point,payment,pass,actor);}
-    private List<InchargeStudentResponse> studentRows(Long bus,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass,Long incharge){
+    private List<InchargeStudentResponse> studentRows(Long bus,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass,Long incharge) {
+        return studentRows(bus, year, search, branch, studyYear, point, payment, pass, incharge, null);
+    }
+
+    private List<InchargeStudentResponse> studentRows(Long bus,Long year,String search,String branch,Integer studyYear,Long point,String payment,String pass,Long incharge, Long offset){
         return list("""
           select a.id allocation_id,s.id student_id,
            coalesce(nullif(trim(a.student_name_snapshot),''),s.name) name,
@@ -261,7 +358,7 @@ public class TransportReadService {
            left join fee f on f.student_id=a.student_id and f.academic_year_id=a.academic_year_id
            left join bus_pass p on p.id=(select max(p2.id) from bus_pass p2 where p2.student_id=a.student_id and p2.academic_year_id=a.academic_year_id)
           where (:bus is null or a.bus_id=:bus) and (:year is null or a.academic_year_id=:year)
-           and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=a.academic_year_id and h.incharge_id=:incharge))
+           and (:incharge is null or %s)
            and (:search is null or lower(concat_ws(' ',s.student_id,s.name,s.email,s.phone_number,s.address,d.branch,d.study_year,d.semester,bp.station_name,f.status,p.status,y.year_name)) like :search)
            and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
            and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
@@ -269,7 +366,7 @@ public class TransportReadService {
            and (:pass is null or (:pass='ACTIVE' and exists(select 1 from bus_pass active_pass where active_pass.allocation_id=a.id and active_pass.status='ACTIVE'))
              or (:pass='INACTIVE' and not exists(select 1 from bus_pass active_pass where active_pass.allocation_id=a.id and active_pass.status='ACTIVE')))
           order by y.start_date desc,s.student_id,a.id desc
-          """,academicFilters(scope(year,bus,null),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)).addValue("point",point).addValue("payment",payment).addValue("pass",pass),InchargeStudentResponse.class);
+          """.formatted(managed("a.bus_id","a.academic_year_id","a.allocated_at")) + chunkClause(offset),academicFilters(scope(year,bus,null),branch,studyYear).addValue("incharge",incharge).addValue("search",term(search)).addValue("point",point).addValue("payment",payment).addValue("pass",pass).addValue("chunkOffset", offset),InchargeStudentResponse.class);
     }
 
     public List<PaymentResponse> payments(Long year,Long bus,Long student,java.time.LocalDateTime from,java.time.LocalDateTime to,String status,String mode,String search) {
@@ -291,17 +388,21 @@ public class TransportReadService {
            join academic_year y on y.id=f.academic_year_id left join transport_allocation a on a.id=f.allocation_id
            left join student_academic_details d on d.student_id=p.student_id and d.academic_year_id=f.academic_year_id
           where (:year is null or f.academic_year_id=:year) and (:bus is null or a.bus_id=:bus) and (:student is null or p.student_id=:student)
-           and (:incharge is null or exists(select 1 from bus_incharge_assignment h where h.bus_id=a.bus_id and h.academic_year_id=f.academic_year_id and h.incharge_id=:incharge))
+           and (:incharge is null or %s)
            and (:fromDate is null or coalesce(p.paid_at,p.created_at)>=:fromDate) and (:toDate is null or coalesce(p.paid_at,p.created_at)<:toDate)
            and (:status is null or p.status=:status) and (:mode is null or upper(p.gateway_name)=:mode)
            and (:branch is null or lower(coalesce(nullif(trim(a.branch_snapshot),''),d.branch,s.branch))=:branch)
            and (:studyYear is null or coalesce(a.study_year_snapshot,d.study_year,s.year)=:studyYear)
            and (:search is null or lower(concat_ws(' ',s.student_id,s.name,s.email,s.phone_number,p.transaction_id,p.order_id)) like :search)
           order by coalesce(p.paid_at,p.created_at) desc,p.id desc
-          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("fromDate",from).addValue("toDate",to).addValue("status",status).addValue("mode",mode).addValue("search",term(search)),PaymentResponse.class);
+          """.formatted(managed("a.bus_id","f.academic_year_id","a.allocated_at")),academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge).addValue("fromDate",from).addValue("toDate",to).addValue("status",status).addValue("mode",mode).addValue("search",term(search)),PaymentResponse.class);
     }
 
     public List<AllocationHistoryResponse> allocations(Long student) {
+        return allocations(student, null);
+    }
+
+    List<AllocationHistoryResponse> allocations(Long student, Long actor) {
         return list("""
           select a.id,y.year_name academic_year,a.status,a.allocated_at,a.deactivated_at,
            coalesce(nullif(trim(a.bus_number_snapshot),''),b.bus_number) bus_number,
@@ -312,8 +413,8 @@ public class TransportReadService {
            coalesce(nullif(trim(a.incharge_teacher_id_snapshot),''),i.teacher_id) incharge_teacher_id
           from transport_allocation a join academic_year y on y.id=a.academic_year_id
            join bus b on b.id=a.bus_id join boarding_points p on p.id=a.boarding_point_id left join incharge i on i.id=b.incharge_id
-          where a.student_id=:student order by a.allocated_at,a.id
-          """,scope(null,null,student),AllocationHistoryResponse.class);
+          where a.student_id=:student and (:incharge is null or %s) order by a.allocated_at,a.id
+          """.formatted(managed("a.bus_id","a.academic_year_id","a.allocated_at")),scope(null,null,student).addValue("incharge",actor),AllocationHistoryResponse.class);
     }
 
     public List<TransferResponse> transfers(Long year,Long bus,Long student,String status) {
@@ -345,13 +446,12 @@ public class TransportReadService {
            left join incharge ci on ci.id=c.incharge_id left join incharge bi on bi.id=b.incharge_id
            left join student_academic_details d on d.student_id=t.student_id and d.academic_year_id=t.academic_year_id
           where (:year is null or t.academic_year_id=:year) and (:bus is null or t.current_bus_id=:bus or t.requested_bus_id=:bus)
-           and (:incharge is null or exists(select 1 from bus_incharge_assignment h
-             where h.bus_id=:bus and h.academic_year_id=t.academic_year_id and h.incharge_id=:incharge))
+           and (:incharge is null or %s)
            and (:student is null or t.student_id=:student) and (:status is null or t.status=:status)
             and (:branch is null or lower(coalesce(d.branch,s.branch))=:branch)
             and (:studyYear is null or coalesce(d.study_year,s.year)=:studyYear)
           order by t.id desc
-          """,academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge)
+          """.formatted(managed("t.current_bus_id","t.academic_year_id","t.requested_at") + " or " + managed("t.requested_bus_id","t.academic_year_id","t.requested_at")),academicFilters(scope(year,bus,student),branch,studyYear).addValue("incharge",incharge)
                 .addValue("status",status),TransferResponse.class);
     }
 }
