@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 import Modal from '../common/Modal';
 import PassCard from './PassCard';
+import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 import { downloadElementAsPdf } from '../../utils/pdfDownload';
 
-export default function PassViewerModal({ pass, photoUrl, onClose, onDownload, downloading }) {
+export default function PassViewerModal({ pass, photoUrl, photoPath, onClose, onDownload, downloading }) {
   const [generating, setGenerating] = useState(false);
+  const photo = useProtectedPhoto(pass ? photoPath : null);
 
   if (!pass) return null;
 
@@ -28,7 +30,7 @@ export default function PassViewerModal({ pass, photoUrl, onClose, onDownload, d
 
   return (
     <Modal isOpen={Boolean(pass)} onClose={onClose} title="Student Bus Pass" size="lg">
-      <PassCard pass={pass} photoUrl={photoUrl} />
+      <PassCard pass={pass} photoUrl={photoUrl || photo.photoUrl} photoLoading={photo.photoLoading} />
       <div className="mt-4 flex justify-end gap-3">
         <button type="button" onClick={onClose} className="btn-secondary">Close</button>
         <button

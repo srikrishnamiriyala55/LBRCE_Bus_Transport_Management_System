@@ -42,14 +42,24 @@ test('faculty initial load does not refetch after resolving its default academic
   }, { user: admin, token });
   const requests = [];
   await page.route('**/api/admin/faculty/**', route => {
-    requests.push(new URL(route.request().url()).search);
+    const url = new URL(route.request().url());
+    requests.push(`${url.pathname}${url.search}`);
+    if (url.pathname.endsWith('/boarding-points')) {
+      return route.fulfill({ json: [{ id: 5, busId: 7, status: 'ACTIVE', stationName: 'Test stop' }] });
+    }
     return route.fulfill({ json: { records: [], options: {
       academicYearId: 2, editable: true, years: [{ id: 2, active: true, yearName: '2026-27' }],
-      buses: [], points: [],
+      buses: [{ id: 7, busNumber: 'J7' }],
     } } });
   });
   await page.goto('/admin/faculty');
   await expect(page.getByText('0 of 0 records')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Academic Year' })).toHaveValue('2');
-  expect(requests).toEqual(['']);
+  expect(requests).toEqual(['/api/admin/faculty/overview?compact=true']);
+  await page.getByRole('button', { name: 'Add Faculty' }).click();
+  await expect(page.getByRole('option', { name: 'Test stop' })).toHaveCount(1);
+  expect(requests).toEqual([
+    '/api/admin/faculty/overview?compact=true',
+    '/api/admin/faculty/boarding-points?academicYearId=2&busId=7',
+  ]);
 });

@@ -45,4 +45,42 @@ for (const role of ['admin', 'incharge']) {
     await confirmation.getByRole('button', { name: /confirm|approve/i }).click();
     expect((await result).status()).toBe(200);
   });
+
+  test(`${role} can view a bus pass while its photo loads`, async ({ page }) => {
+    await page.addInitScript(roleName => {
+      localStorage.setItem('token', `e30.${btoa(JSON.stringify({ exp: 2147483647, purpose: 'ACCESS' }))}.test`);
+      localStorage.setItem('user', JSON.stringify({ role: roleName.toUpperCase(), name: 'Reviewer' }));
+    }, role);
+    const pass = { id: 9, rollNumber: 'STU009', passNumber: 'LBRCE-TEST-009', studentName: 'Test Student', photoAvailable: true };
+    let releasePhoto;
+    const photoGate = new Promise(resolve => { releasePhoto = resolve; });
+    await page.route(`**/api/${role}/**`, async route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/academic-years')) return route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] });
+      if (pathname.endsWith('/passes')) return route.fulfill({ json: [pass] });
+      if (pathname.endsWith('/passes/9')) return route.fulfill({ json: pass });
+      if (pathname.endsWith('/passes/9/photo')) {
+        await photoGate;
+        return role === 'admin'
+          ? route.fulfill({ contentType: 'image/png', body: png })
+          : route.fulfill({ status: 404 });
+      }
+      return route.fulfill({ json: [] });
+    });
+    const preview = page.getByRole('dialog', { name: 'Student Bus Pass' });
+    try {
+      await page.goto(`/${role}/passes`);
+      await page.getByRole('button', { name: 'View', exact: true }).click();
+      await expect(preview.getByText(pass.passNumber)).toBeVisible();
+      await expect(preview.getByRole('status')).toContainText('Loading photo');
+    } finally {
+      releasePhoto();
+    }
+    if (role === 'admin') {
+      await expect(preview.getByRole('img', { name: 'Test Student photo' })).toBeVisible();
+    } else {
+      await expect(preview.getByText(/Photo\s*unavailable/)).toBeVisible();
+    }
+    await expect(preview.getByText(pass.passNumber)).toBeVisible();
+  });
 }

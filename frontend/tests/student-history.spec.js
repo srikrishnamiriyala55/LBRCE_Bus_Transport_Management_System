@@ -11,6 +11,18 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/student/dashboard', route => route.fulfill({ json: { transportationStatus: 'ALLOCATED' } }));
 });
 
+test('the dashboard and student menu share one data request', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/student/dashboard', route => {
+    requests++;
+    return route.fulfill({ json: { transportationStatus: 'ALLOCATED', busNumber: 'J19' } });
+  });
+  await page.goto('/student/dashboard');
+  await expect(page.getByText('J19', { exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Role navigation' }).getByRole('link', { name: 'Transfers' })).toBeVisible();
+  expect(requests).toBe(1);
+});
+
 test('student history uses its own route and Profile is the last menu item', async ({ page }) => {
   let historyRequests = 0;
   await page.route('**/api/student/profile', route => route.fulfill({

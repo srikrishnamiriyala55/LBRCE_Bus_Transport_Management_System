@@ -2,6 +2,7 @@ package com.web.sms.service;
 import com.web.sms.entity.*;
 import com.web.sms.repository.*;
 import com.web.sms.dto.request.FacultyTransportRequest;
+import com.web.sms.dto.response.BoardingPointResponse;
 import com.web.sms.enums.*;
 import com.web.sms.exception.*;
 import com.web.sms.security.UserPrincipal;
@@ -34,6 +35,28 @@ public class FacultyTransportService {
   return new Overview(list(selected, scope), options(selected, scope));
  }
 
+ public Overview compactOverview(UserPrincipal actor, Long yearId) {
+  List<AcademicYear> availableYears = years.findAll();
+  AcademicYear selected = availableYears.stream()
+    .filter(candidate -> yearId == null ? candidate.isActive() : candidate.getId().equals(yearId))
+    .findFirst().orElseThrow(() -> yearId == null
+            ? new BadRequestException("No active academic year")
+            : new ResourceNotFoundException("Academic year not found"));
+  Set<Long> scope = readScope(actor, selected);
+  List<Map<String,Object>> visibleBuses = scope == null ? reads.busChoices() : busCapacityOptions(selected, scope);
+  return new Overview(list(selected, scope), Map.of("academicYearId", selected.getId(),
+          "editable", selected.isActive(), "years", availableYears, "buses", visibleBuses));
+ }
+
+ public List<BoardingPointResponse> boardingPoints(UserPrincipal actor, Long yearId, Long busId) {
+  AcademicYear selected = year(yearId);
+  Set<Long> scope = readScope(actor, selected);
+  if (scope != null && !scope.contains(busId)) {
+   throw new ForbiddenException("Boarding points are restricted to your assigned buses");
+  }
+  return reads.boardingPoints(busId, false);
+ }
+
  private Set<Long> readScope(UserPrincipal actor, AcademicYear selected) {
   return actor.getRole() == Role.ADMIN ? null : reads.facultyBusScope(actor.getId(), selected.getId(), selected.isActive());
  }
@@ -44,10 +67,17 @@ public class FacultyTransportService {
  }
 
  private Map<String,Object> options(AcademicYear y, Set<Long> ids) {
-  var visible=reads.buses(y.getId(),false,null).stream().filter(b->ids==null || ids.contains(b.getId())).toList();
   return Map.of("academicYearId",y.getId(),"editable",y.isActive(),"years",years.findAll(),
-   "buses",visible.stream().map(b->Map.of("id",b.getId(),"busNumber",b.getBusNumber(),"students",b.getStudentCount(),"faculty",b.getFacultyCount(),"capacity",b.getTotalSeats()==null?0:b.getTotalSeats())).toList(),
+   "buses",busCapacityOptions(y, ids),
    "points",reads.boardingPointsForBuses(ids));
+ }
+
+ private List<Map<String,Object>> busCapacityOptions(AcademicYear year, Set<Long> ids) {
+  if (ids != null && ids.isEmpty()) return List.of();
+  return reads.buses(year.getId(),false,null).stream().filter(bus -> ids == null || ids.contains(bus.getId()))
+    .<Map<String,Object>>map(bus -> Map.of("id", bus.getId(), "busNumber", bus.getBusNumber(),
+        "students", bus.getStudentCount(), "faculty", bus.getFacultyCount(),
+        "capacity", bus.getTotalSeats() == null ? 0 : bus.getTotalSeats())).toList();
  }
  public List<FacultyTransport> list(UserPrincipal actor,Long yearId){
   AcademicYear selected=year(yearId);

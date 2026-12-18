@@ -17,11 +17,12 @@ test('capacity totals have their own page and faculty still opens the add form',
   await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [
     { id: 1, yearName: '2026-27', active: true }, { id: 2, yearName: '2025-26', active: false },
   ] }));
-  await page.route('**/api/admin/faculty/overview', route => route.fulfill({ json: {
+  await page.route('**/api/admin/faculty/overview?*', route => route.fulfill({ json: {
     records: [],
     options: { academicYearId: 1, editable: true, years: [{ id: 1, yearName: '2026-27', active: true }],
       buses: [{ id: 1, busNumber: 'J1', capacity: 45, students: 20, faculty: 2 }], points: [] },
   } }));
+  await page.route('**/api/admin/faculty/boarding-points?*', route => route.fulfill({ json: [] }));
   await page.goto('/admin/faculty');
   await expect(page.getByText('filled /', { exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add Faculty' }).click();

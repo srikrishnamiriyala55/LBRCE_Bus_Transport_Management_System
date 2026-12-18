@@ -21,7 +21,7 @@ const localToday = () => {
 export default function AdminDataPage({ type }) {
   const today = localToday();
   const [rows, setRows] = useState([]), [total, setTotal] = useState(0), [loading, setLoading] = useState(true);
-  const [selectedPass, setSelectedPass] = useState(null), [photoUrl, setPhotoUrl] = useState(''), [downloading, setDownloading] = useState(false);
+  const [selectedPass, setSelectedPass] = useState(null), [downloading, setDownloading] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [branch, setBranch] = useState('');
   const [studyYear, setStudyYear] = useState('');
@@ -112,26 +112,21 @@ export default function AdminDataPage({ type }) {
   const filteredRows = useMemo(() => {
     if (type === 'passes') return rows;
     const term = inlineSearch.trim().toLowerCase();
-    return rows.filter((r) => {
-      const haystack = Object.values(r)
+    const status = type === 'transfers' ? transferStatusFilter : '';
+    if (!term && !status) return rows;
+    return rows.filter(row => {
+      if (status && row.status !== status) return false;
+      return !term || Object.values(row)
         .filter(v => v !== null && v !== undefined && typeof v !== 'object')
-        .map(String).join(' ').toLowerCase();
-      const matchesSearch = !term || haystack.includes(term);
-      const matchesStatus = type !== 'transfers' || !transferStatusFilter || (r.status || '') === transferStatusFilter;
-      return matchesSearch && matchesStatus;
+        .map(String).join(' ').toLowerCase().includes(term);
     });
   }, [rows, inlineSearch, transferStatusFilter, type]);
 
-  const closePass = () => { if (photoUrl) URL.revokeObjectURL(photoUrl); setPhotoUrl(''); setSelectedPass(null); };
+  const closePass = () => setSelectedPass(null);
   const viewPass = async (row) => {
     try {
       const response = await api.get(`/admin/passes/${row.id}`);
-      let nextPhotoUrl = '';
-      if (response.data.photoAvailable) {
-        const photo = await api.get(`/admin/passes/${row.id}/photo`, { responseType: 'blob' });
-        nextPhotoUrl = URL.createObjectURL(photo.data);
-      }
-      setPhotoUrl(nextPhotoUrl); setSelectedPass(response.data);
+      setSelectedPass(response.data);
     } catch (e) { addToast(e.response?.data?.message || 'Unable to open this bus pass', 'error'); }
   };
   const downloadPass = async () => {
@@ -329,7 +324,8 @@ export default function AdminDataPage({ type }) {
 
         <DataTable columns={configs[type]} data={type === 'passes' ? rows : filteredRows} loading={loading} searchable={false} />
       </div>
-      <PassViewerModal pass={selectedPass} photoUrl={photoUrl} onClose={closePass} onDownload={downloadPass} downloading={downloading} />
+      <PassViewerModal pass={selectedPass} photoPath={selectedPass?.photoAvailable ? `/admin/passes/${selectedPass.id}/photo` : null}
+        onClose={closePass} onDownload={downloadPass} downloading={downloading} />
     </>
   );
 }

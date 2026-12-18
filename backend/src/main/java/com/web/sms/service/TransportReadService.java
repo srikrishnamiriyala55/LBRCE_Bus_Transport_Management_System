@@ -200,6 +200,10 @@ public class TransportReadService {
           """,new MapSqlParameterSource("year",year).addValue("activeOnly",activeOnly).addValue("bus",busId),BusResponse.class);
     }
 
+    public List<Map<String,Object>> busChoices() {
+        return jdbc.queryForList("select id,bus_number busNumber from bus order by bus_number,id", Map.of());
+    }
+
     public List<ApplicationResponse> applications(Long year,Long bus,Long student,String status,String search) {
         return applications(year,bus,student,status,search,null,null);
     }

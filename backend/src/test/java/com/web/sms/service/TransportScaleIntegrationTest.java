@@ -70,7 +70,10 @@ class TransportScaleIntegrationTest {
         var buses=reads.buses(2L,true,null);assertEquals(160,buses.size());assertEquals(1,statements.get().get());
         assertTrue(buses.stream().allMatch(b->b.getStudentCount()==50&&b.getAvailableSeats()==10));
         statements.get().set(0);long start=System.nanoTime();var dashboard=dashboards.admin().getData();
-        assertEquals(8000L,((Number)dashboard.get("totalStudents")).longValue());assertTrue(statements.get().get()<=4);
+        assertEquals(8000L,((Number)dashboard.get("totalStudents")).longValue());
+        assertEquals(1,statements.get().get());
+        assertEquals(0L,((Number)dashboard.get("fullBuses")).longValue());
+        assertEquals("2026-27",dashboard.get("activeAcademicYear"));
         System.out.println("SCALE dashboard queries="+statements.get().get()+" ms="+(System.nanoTime()-start)/1_000_000);
         var student=studentDashboards.dashboard(8000L).getData();assertEquals("ALLOCATED",student.get("transportationStatus"));assertEquals(false,student.get("canApply"));
     }
@@ -82,6 +85,19 @@ class TransportScaleIntegrationTest {
             for(var result:workers.invokeAll(requests,60,TimeUnit.SECONDS)){assertFalse(result.isCancelled());assertEquals(50,result.get());}
             System.out.println("SCALE concurrentRequests=48 workerConcurrency=12 ms="+(System.nanoTime()-start)/1_000_000);
         }finally{workers.shutdownNow();}
+    }
+
+    @Test void versionedAssetsAreCacheableAndApiResponsesAreNot() throws Exception {
+        var asset = get("/assets/cache-probe-D91uyg7e.js", "test");
+        assertEquals(200, asset.statusCode());
+        String cacheControl = asset.headers().firstValue("Cache-Control").orElseThrow();
+        assertTrue(cacheControl.contains("max-age=31536000"));
+        assertTrue(cacheControl.contains("immutable"));
+        assertTrue(cacheControl.contains("public"));
+        var health = get("/api/public/health", "test");
+        assertEquals(200, health.statusCode());
+        assertTrue(health.headers().firstValue("Cache-Control").orElseThrow().contains("no-store"));
+        assertEquals("2026-27", mapper.readTree(health.body()).path("activeAcademicYear").asText());
     }
 
     @Test void reactivationRequiresFreshApplicationAndCarriesOnlySameYearPayments() throws Exception {
@@ -172,6 +188,13 @@ class TransportScaleIntegrationTest {
         String teacher=tokens.generateToken(new com.web.sms.security.UserPrincipal(160L,"AUDT160","",com.web.sms.enums.Role.INCHARGE,"Teacher","ACTIVE"));
         String student=tokens.generateToken(new com.web.sms.security.UserPrincipal(8000L,"AUD08000","",com.web.sms.enums.Role.STUDENT,"Student","ACTIVE"));
         var all=get("/api/admin/students?academicYearId=2",admin);assertEquals(200,all.statusCode());assertEquals(8000,mapper.readTree(all.body()).size());
+        var faculty = get("/api/admin/faculty/overview?compact=true",admin);
+        assertEquals(200,faculty.statusCode());
+        var facultyOptions = mapper.readTree(faculty.body()).path("options");
+        assertEquals(160,facultyOptions.path("buses").size());
+        assertFalse(facultyOptions.has("points"));
+        assertEquals(200,get("/api/incharge/faculty/boarding-points?academicYearId=2&busId=160",teacher).statusCode());
+        assertEquals(403,get("/api/incharge/faculty/boarding-points?academicYearId=2&busId=159",teacher).statusCode());
         var firstChunk = get("/api/admin/students?academicYearId=2&offset=0",admin);
         assertEquals(200,firstChunk.statusCode());
         assertEquals(250,mapper.readTree(firstChunk.body()).size());

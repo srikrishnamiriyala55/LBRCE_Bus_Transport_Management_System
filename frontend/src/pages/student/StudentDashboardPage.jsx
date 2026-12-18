@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Bus, MapPin, CreditCard, Ticket } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import DashboardCard from '../../components/common/DashboardCard';
 import StatusBadge from '../../components/common/StatusBadge';
-import api from '../../utils/axios';
 import { useAuth } from '../../contexts/AuthContext';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import useProtectedPhoto from '../../hooks/useProtectedPhoto';
@@ -11,22 +10,10 @@ import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 const StudentDashboardPage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { dashboard: { data, loading, error } } = useOutletContext();
   const { photoUrl: inchargePhotoUrl, photoLoading, onPhotoError } = useProtectedPhoto(
     data?.inchargePhotoAvailable ? '/student/incharge/photo' : null
   );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    api.get('/student/dashboard', { signal })
-      .then(({ data: response }) => { if (!signal.aborted) setData(response.data || response); })
-      .catch(() => { if (!signal.aborted) setError('Failed to load dashboard data'); })
-      .finally(() => { if (!signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, []);
 
   if (loading) return <LoadingSpinner />;
   if (error) return <div className="text-red-500">{error}</div>;

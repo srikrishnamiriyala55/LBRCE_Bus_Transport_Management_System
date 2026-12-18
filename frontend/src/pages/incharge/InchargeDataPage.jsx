@@ -40,7 +40,7 @@ export default function InchargeDataPage({ type }) {
   const [exportingPayments, setExportingPayments] = useState(false);
   const [academicYears, setAcademicYears] = useState([]);
   const [yearsLoaded, setYearsLoaded] = useState(false);
-  const [selectedPass, setSelectedPass] = useState(null), [photoUrl, setPhotoUrl] = useState(''), [downloading, setDownloading] = useState(false);
+  const [selectedPass, setSelectedPass] = useState(null), [downloading, setDownloading] = useState(false);
   const [onlineFee, setOnlineFee] = useState(null), [onlineAmount, setOnlineAmount] = useState(''), [onlineProcessing, setOnlineProcessing] = useState(false);
   const { addToast } = useToast();
 
@@ -83,16 +83,11 @@ export default function InchargeDataPage({ type }) {
   const load = () => setRevision(value => value + 1);
 
   const markRead = async row => { if (!row.read) { await api.put(`/incharge/notifications/${row.id}/read`); load(); } };
-  const closePass = () => { if (photoUrl) URL.revokeObjectURL(photoUrl); setPhotoUrl(''); setSelectedPass(null); };
+  const closePass = () => setSelectedPass(null);
   const viewPass = async row => {
     try {
       const response = await api.get(`/incharge/passes/${row.id}`);
-      let nextPhotoUrl = '';
-      if (response.data.photoAvailable) {
-        const photo = await api.get(`/incharge/passes/${row.id}/photo`, { responseType: 'blob' });
-        nextPhotoUrl = URL.createObjectURL(photo.data);
-      }
-      setPhotoUrl(nextPhotoUrl); setSelectedPass(response.data);
+      setSelectedPass(response.data);
     } catch (error) { addToast(error.response?.data?.message || 'Unable to open this bus pass', 'error'); }
   };
   const downloadPass = async () => {
@@ -242,7 +237,8 @@ export default function InchargeDataPage({ type }) {
       </div>}
       <DataTable columns={configs[type]} data={displayedData} loading={loading} searchable={false}/>
     </div>
-    <PassViewerModal pass={selectedPass} photoUrl={photoUrl} onClose={closePass} onDownload={downloadPass} downloading={downloading}/>
+    <PassViewerModal pass={selectedPass} photoPath={selectedPass?.photoAvailable ? `/incharge/passes/${selectedPass.id}/photo` : null}
+      onClose={closePass} onDownload={downloadPass} downloading={downloading}/>
     <Modal isOpen={Boolean(onlineFee)} onClose={closeOnlinePayment} title="Pay Student Fee Online">{onlineFee && <form className="space-y-4" onSubmit={submitOnlinePayment}><div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950"><p className="font-semibold">{onlineFee.studentName} ({onlineFee.rollNumber})</p><p className="mt-1">Academic year: {onlineFee.academicYear}</p><p>Outstanding balance: {formatINR(onlineFee.remainingAmount)}</p></div><label className="block text-sm font-medium text-gray-700">Amount to pay (₹) *<input className="input-field mt-1" type="number" min="1" max={onlineFee.remainingAmount} step="1" required value={onlineAmount} disabled={onlineProcessing} onChange={event => setOnlineAmount(event.target.value)}/></label><p className="text-xs text-gray-500">Payment is credited after server-side Razorpay verification. The student, assigned In-Charge, and administrators will be notified.</p><div className="flex justify-end gap-2"><button type="button" className="btn-secondary" disabled={onlineProcessing} onClick={closeOnlinePayment}>Cancel</button><button type="submit" className="btn-primary flex items-center gap-2" disabled={onlineProcessing}><CreditCard size={17}/>{onlineProcessing ? 'Opening checkout…' : `Pay ${formatINR(Number(onlineAmount) || 0)}`}</button></div></form>}</Modal>
   </>;
 }

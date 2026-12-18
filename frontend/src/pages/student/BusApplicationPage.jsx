@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import api from '../../utils/axios';
 import { useToast } from '../../components/common/Toast';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
@@ -11,23 +11,19 @@ const BusApplicationPage = () => {
   const [selectedPoint, setSelectedPoint] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [eligibility, setEligibility] = useState(null);
+  const { dashboard: { data: eligibility, loading: checkingEligibility }, refreshDashboard } = useOutletContext();
+  const canApply = eligibility?.canApply === true;
   const navigate = useNavigate();
   const { addToast } = useToast();
 
   useEffect(() => {
+    if (!canApply) return;
     const controller = new AbortController();
     const signal = controller.signal;
     async function loadApplication() {
       try {
-        const {data} = await api.get('/student/dashboard', {signal});
-        const dashboard = data.data || data;
-        if (signal.aborted) return;
-        setEligibility(dashboard);
-        if (dashboard.canApply) {
-          const response = await api.get('/student/buses', {signal});
-          if (!signal.aborted) setBuses(response.data);
-        }
+        const response = await api.get('/student/buses', {signal});
+        if (!signal.aborted) setBuses(response.data);
       } catch (error) {
         if (!signal.aborted) addToast(error.response?.data?.message || 'Failed to load application options', 'error');
       } finally {
@@ -36,7 +32,7 @@ const BusApplicationPage = () => {
     }
     loadApplication();
     return () => controller.abort();
-  }, [addToast]);
+  }, [canApply, addToast]);
 
   useEffect(() => {
     if (!selectedBus) return;
@@ -64,6 +60,7 @@ const BusApplicationPage = () => {
         boardingPointId: Number(selectedPoint)
       });
       addToast('Application submitted successfully', 'success');
+      refreshDashboard();
       navigate('/student/applications');
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to submit application', 'error');
@@ -72,9 +69,9 @@ const BusApplicationPage = () => {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  if (checkingEligibility || (canApply && loading)) return <LoadingSpinner />;
 
-  if (!eligibility?.canApply) return (
+  if (!canApply) return (
     <div className="card max-w-4xl mx-auto">
       <h2 className="text-xl font-bold text-gray-800 mb-3">Bus Application Unavailable</h2>
       <p className="text-gray-600">{eligibility?.transportationStatus === 'ALLOCATED'

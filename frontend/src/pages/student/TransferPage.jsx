@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import api from '../../utils/axios';
 import { useToast } from '../../components/common/Toast';
 import DataTable from '../../components/common/DataTable';
@@ -12,7 +13,7 @@ const TransferPage = () => {
   const [boardingPoints, setBoardingPoints] = useState([]);
   const [formData, setFormData] = useState({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
   const [loading, setLoading] = useState(true);
-  const [dashboard, setDashboard] = useState(null);
+  const { dashboard: { data: dashboard }, refreshDashboard } = useOutletContext();
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [cancellingTransfer, setCancellingTransfer] = useState(null);
   const { addToast } = useToast();
@@ -20,14 +21,7 @@ const TransferPage = () => {
   useEffect(() => {
     fetchTransfers();
     fetchBuses();
-    refreshDashboard();
   }, []);
-
-  const refreshDashboard = () => {
-    api.get('/student/dashboard')
-      .then(r => setDashboard(r.data.data || r.data))
-      .catch(() => setDashboard({ transportationStatus: 'NOT_ALLOCATED', canTransfer: false }));
-  };
 
   const fetchTransfers = async () => {
     try {

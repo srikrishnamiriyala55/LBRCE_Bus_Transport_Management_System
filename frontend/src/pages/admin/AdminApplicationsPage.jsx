@@ -60,12 +60,6 @@ export default function AdminApplicationsPage() {
   const [summaryRevision, setSummaryRevision] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    api.get('/admin/buses', { signal: controller.signal }).then(r => setBuses(r.data || [])).catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
     if (!yearsLoaded) return undefined;
     const controller = new AbortController();
     api.get('/admin/applications/summary', { signal: controller.signal, params: { academicYearId: academicYearId || undefined } })
@@ -165,12 +159,16 @@ export default function AdminApplicationsPage() {
 
   const openEdit = async (row) => {
     try {
-      const response = await api.get(`/admin/buses/${row.busId}/boarding-points`);
-      setPoints((response.data || []).filter((point) => point.status === 'ACTIVE'));
+      const [busOptions, boardingPoints] = await Promise.all([
+        buses.length ? Promise.resolve(buses) : api.get('/admin/buses').then(response => response.data || []),
+        api.get(`/admin/buses/${row.busId}/boarding-points`).then(response => response.data || []),
+      ]);
+      setBuses(busOptions);
+      setPoints(boardingPoints.filter((point) => point.status === 'ACTIVE'));
       setEditing(row);
       setForm({ busId: String(row.busId), boardingPointId: String(row.boardingPointId), remarks: row.remarks || '' });
     } catch (error) {
-      addToast(error.response?.data?.message || 'Unable to load boarding points', 'error');
+      addToast(error.response?.data?.message || 'Unable to load bus application options', 'error');
     }
   };
 
