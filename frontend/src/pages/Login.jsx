@@ -2,8 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/axios';
-import { ArrowLeft, Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BusFront, CheckCircle2, Eye, EyeOff, Loader2, LockKeyhole, MapPin, UserRound, UserPlus } from 'lucide-react';
+import campusAerial from '../assets/transport/campus-aerial.jpg';
 import { DEPARTMENTS, PASSWORD_HELP, PASSWORD_PATTERN, normalizePhone, semestersForYear, yearsForDepartment } from '../utils/academicOptions';
+import './auth-page.css';
 
 const registrationSuccess = 'Account created. You can sign in and apply for a bus. Your documents will be reviewed with your application.';
 
@@ -22,6 +24,8 @@ const Login = () => {
   const [registrationOtp, setRegistrationOtp] = useState('');
   const [registrationOtpSent, setRegistrationOtpSent] = useState(false);
   const [registrationOtpTimer, setRegistrationOtpTimer] = useState(0);
+  const [registrationOtpAction, setRegistrationOtpAction] = useState('');
+  const [registrationOtpError, setRegistrationOtpError] = useState('');
   const [registrationToken, setRegistrationToken] = useState('');
   const [loginChallenge, setLoginChallenge] = useState(null);
   const [loginOtp, setLoginOtp] = useState('');
@@ -163,45 +167,46 @@ const Login = () => {
   };
 
   const sendRegistrationOtp = async () => {
-    setError('');
+    if (registrationOtpAction || isLoading) return;
+    setRegistrationOtpError('');
     const emailToVerify = registration.email ? registration.email.trim().toLowerCase() : '';
     if (!emailToVerify) {
-      setError('Enter your email before requesting OTP.');
+      setRegistrationOtpError('Enter your email to receive a verification code.');
       return;
     }
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailPattern.test(emailToVerify)) {
-      setError('Please enter a valid email address.');
+      setRegistrationOtpError('Enter a valid email address.');
       return;
     }
-    setIsLoading(true);
+    setRegistrationOtpAction('sending');
     try {
       const availability = await api.get('/auth/register/student/email-exists', {
         params: { email: emailToVerify }
       });
       if (availability.data?.exists) {
-        setError(`An account with email ${emailToVerify} already exists. Please sign in or use another email.`);
+        setRegistrationOtpError('An account with this email already exists. Sign in or use another email.');
         return;
       }
       await api.post('/auth/registration-otp/send', { email: emailToVerify });
       setRegistrationOtp('');
       setRegistrationOtpSent(true);
       setRegistrationOtpTimer(300); // 5-minute timer
-      setSuccess('A 6-digit OTP was sent to your email. It will expire in 5 minutes.');
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to send OTP.');
+      setRegistrationOtpError(err.response?.data?.message || 'Unable to send OTP.');
     } finally {
-      setIsLoading(false);
+      setRegistrationOtpAction('');
     }
   };
 
   const verifyRegistrationOtp = async () => {
-    setError('');
+    if (registrationOtpAction || isLoading || registrationOtp.length !== 6) return;
+    setRegistrationOtpError('');
     if (registrationOtpTimer === 0) {
-      setError('The OTP has expired. Please click "Resend OTP" to request a new code.');
+      setRegistrationOtpError('This code has expired. Request a new code with Resend OTP.');
       return;
     }
-    setIsLoading(true);
+    setRegistrationOtpAction('verifying');
     try {
       const result = await api.post('/auth/registration-otp/verify', {
         email: registration.email.trim().toLowerCase(),
@@ -209,11 +214,10 @@ const Login = () => {
       });
       setRegistrationToken(result.data.verificationToken);
       setRegistrationOtpTimer(0);
-      setSuccess('Email verified. You can create your account now.');
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid or expired OTP.');
+      setRegistrationOtpError(err.response?.data?.message || 'Invalid or expired OTP.');
     } finally {
-      setIsLoading(false);
+      setRegistrationOtpAction('');
     }
   };
 
@@ -221,6 +225,7 @@ const Login = () => {
     const { name, value } = event.target;
     const nextValue = ['phoneNumber', 'parentPhoneNumber'].includes(name) ? normalizePhone(value) : name === 'rollNumber' ? value.toUpperCase() : value;
     if (name === 'email') {
+      setRegistrationOtpError('');
       setRegistrationOtp('');
       setRegistrationOtpSent(false);
       setRegistrationToken('');
@@ -297,72 +302,86 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <div className={`${isRegistering ? 'max-w-4xl' : 'max-w-md'} w-full bg-white rounded-xl shadow-lg border border-gray-100 p-4 sm:p-8`}>
-        <Link to="/" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-blue-700 hover:underline">
-          <ArrowLeft size={16} aria-hidden="true" /> Home
-        </Link>
-        <div className="flex flex-col items-center mb-8 text-center">
-          <img src="/logo.jpg" alt="LBRCE Logo" className="h-20 w-20 mb-4" />
-          <h1 className="text-xl font-bold text-blue-800 uppercase">
-            Lakireddy Bali Reddy College of Engineering
-          </h1>
-          <p className="text-sm text-gray-500 mt-2 font-medium">Bus Transportation Management System</p>
-          <p className="text-sm font-semibold text-gray-700 mt-3">{isRegistering ? 'Create Student Account' : 'Sign in to your account'}</p>
+    <div className="auth-page">
+      <header className="auth-header">
+        <div className="auth-container auth-header-inner">
+          <Link to="/" className="auth-brand">
+            {!isRegistering && <img src="/logo.jpg" alt="" width="44" height="44" />}
+            <span><strong>LBRCE</strong><small>College Transport</small></span>
+          </Link>
+          <Link to="/" className="auth-home"><ArrowLeft size={16} aria-hidden="true" /> Home</Link>
         </div>
+      </header>
+
+      <main className={`auth-container auth-layout${isRegistering ? ' auth-layout-register' : ''}`}>
+        {!isRegistering && <aside className="auth-story" aria-label="LBRCE campus">
+          <img className="auth-story-image" src={campusAerial} alt="Aerial view of the LBRCE campus in Mylavaram" width="1499" height="547" />
+          <div className="auth-story-content">
+            <p className="auth-story-label"><BusFront size={18} aria-hidden="true" /> LBRCE College Transport</p>
+            <blockquote>A familiar route.<br /><em>A fresh start.</em></blockquote>
+            <p className="auth-story-location"><MapPin size={16} aria-hidden="true" /> LBRCE campus, Mylavaram</p>
+          </div>
+        </aside>}
+
+        <section className="auth-panel" aria-labelledby="auth-title">
+          <div className="auth-panel-inner">
+            <div className="auth-heading">
+              <h1 id="auth-title">{isRegistering ? 'Create your student account' : loginChallenge ? 'Verify your sign-in' : 'Sign in to your account'}</h1>
+              {!loginChallenge && <p>{isRegistering ? 'Have your college ID and a profile photo ready.' : 'Access your LBRCE transport portal.'}</p>}
+            </div>
 
         {error && (
-          <div className="mb-4 p-3 bg-red-50 border-l-4 border-red-500 text-red-700 text-sm">
+          <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
-        {success && <div className="mb-4 p-3 bg-green-50 border-l-4 border-green-500 text-green-700 text-sm">{success}</div>}
+        {success && <div role="status" className="mb-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">{success}</div>}
 
         {signingIn ? <p role="status" className="text-center text-sm text-blue-700">Opening your dashboard…</p> : loginChallenge ? <form onSubmit={verifyLoginOtp} className="space-y-5">
           <p className="text-sm text-gray-600">Verify the code sent to <strong>{loginChallenge.user?.email}</strong>.</p>
           <div className={`rounded-md border px-3 py-2 text-center text-sm font-medium ${loginOtpTimer > 0 ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
             {isLoading ? 'Processing your request…' : loginOtpTimer > 0 ? <>OTP expires in <span className="font-mono text-base">{formatTimer(loginOtpTimer)}</span></> : 'OTP expired. Request a new OTP.'}
           </div>
-          <input autoFocus required inputMode="numeric" pattern="[0-9]{6}" maxLength="6" className="input-field" placeholder="Enter 6-digit OTP" value={loginOtp} onChange={e=>setLoginOtp(e.target.value.replace(/\D/g,''))}/>
+          <label htmlFor="loginOtp" className="sr-only">Email verification code</label>
+          <input id="loginOtp" autoFocus required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength="6" className="input-field" placeholder="Enter 6-digit OTP" value={loginOtp} onChange={e=>setLoginOtp(e.target.value.replace(/\D/g,''))}/>
           <button type="submit" disabled={isLoading || loginOtp.length !== 6 || loginOtpTimer === 0} className="w-full btn-primary py-3 disabled:cursor-not-allowed disabled:opacity-60">{isLoading?'Verifying...':'Verify and Sign In'}</button>
           <button type="button" disabled={isLoading} onClick={resendLoginOtp} className="w-full text-sm text-blue-700 hover:text-blue-900 disabled:opacity-50">Resend OTP</button>
           <button type="button" disabled={isLoading} className="w-full text-sm text-blue-700" onClick={()=>{loginDeadline.current=0;setLoginChallenge(null);setLoginOtp('');setLoginOtpTimer(0);setError('');setSuccess('');}}>Back to sign in</button>
         </form> : !isRegistering ? <form onSubmit={handleLogin} className="space-y-5">
           <div>
-            <label htmlFor="loginId" className="block text-sm font-medium text-gray-700 mb-1">Roll Number / User ID</label>
-            <input
-              id="loginId"
-              type="text"
-              required
-              className="input-field"
-              placeholder="Enter your ID"
-              value={rollNumber}
-              onChange={(e) => setRollNumber(e.target.value)}
-            />
+            <label htmlFor="loginId" className="auth-field-label">Roll Number / User ID</label>
+            <div className="auth-icon-field">
+              <UserRound size={18} aria-hidden="true" />
+              <input id="loginId" type="text" required autoComplete="username" className="input-field"
+                placeholder="Enter your ID" value={rollNumber} onChange={e => setRollNumber(e.target.value)} />
+            </div>
           </div>
           
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label htmlFor="loginPassword" className="block text-sm font-medium text-gray-700">Password</label>
-              <button type="button" className="text-xs text-blue-600 hover:text-blue-800" onClick={() => alert('Please contact administrator to reset password.')}>
+            <div className="auth-field-label flex items-center justify-between gap-2">
+              <label htmlFor="loginPassword">Password</label>
+              <button type="button" className="auth-text-link text-xs" onClick={() => alert('Please contact administrator to reset password.')}>
                 Forgot Password?
               </button>
             </div>
-            <div className="relative">
+            <div className="auth-icon-field auth-password-field">
+              <LockKeyhole size={18} aria-hidden="true" />
               <input
                 id="loginPassword"
                 type={showPassword ? 'text' : 'password'}
                 required
-                className="input-field pr-10"
-                placeholder="••••••••"
+                autoComplete="current-password"
+                className="input-field"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
               <button
                 type="button"
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
-                onClick={() => setShowPassword(!showPassword)}
+                className="auth-password-toggle"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword(value => !value)}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -372,83 +391,95 @@ const Login = () => {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full btn-primary py-3 flex justify-center items-center"
+            className="auth-submit w-full btn-primary flex justify-center items-center gap-2"
           >
-            {isLoading ? <><Loader2 className="animate-spin" size={20} /> Checking sign-in…</> : 'Sign In'}
+            {isLoading ? <><Loader2 className="animate-spin" size={20} aria-hidden="true" /> Checking sign-in…</> : <>Sign In <ArrowRight size={18} aria-hidden="true" /></>}
           </button>
-          <div className="relative py-1"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-xs uppercase text-gray-400">New student</span></div></div>
-          <Link to="/signup" className="w-full btn-secondary py-3 flex justify-center items-center gap-2">
-            <UserPlus size={18} /> Create Student Account
-          </Link>
-        </form> : <form onSubmit={handleRegistration} className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <p className="auth-switch">New student? <Link to="/signup" className="auth-text-link">Create Student Account</Link></p>
+        </form> : <form onSubmit={handleRegistration} className="auth-register-form">
+          <fieldset className="auth-form-section">
+            <legend>Student details</legend>
+            <div className="auth-form-grid">
             <div><label htmlFor="registerStudentId" className="block text-sm font-medium text-gray-700 mb-1">Student ID *</label><input id="registerStudentId" name="rollNumber" value={registration.rollNumber} onChange={updateRegistration} className={`input-field uppercase ${rollNumberStatus === 'exists' ? 'border-red-500 focus:ring-red-500' : ''}`} placeholder="e.g. 21761A0501" maxLength="30" aria-describedby="rollNumberStatus" required />{rollNumberStatus === 'exists' && <span id="rollNumberStatus" className="mt-1 block text-xs text-red-600">User with roll number {registration.rollNumber.trim().toUpperCase()} already exists.</span>}</div>
             <div><label htmlFor="registerName" className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label><input id="registerName" name="name" value={registration.name} onChange={updateRegistration} className="input-field" placeholder="Student full name" maxLength="100" required /></div>
-            <div>
+            <div className="auth-form-wide">
               <label htmlFor="registerEmail" className="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-              <div className="relative">
+              <div className="auth-verification-row">
                 <input
                   id="registerEmail"
                   type="email"
                   name="email"
                   value={registration.email}
                   onChange={updateRegistration}
-                  className="input-field pr-20"
+                  autoComplete="email"
+                  className="input-field"
                   placeholder="student@lbrce.ac.in"
                   maxLength="120"
                   required
-                  disabled={Boolean(registrationToken)}
+                  readOnly={Boolean(registrationOtpAction || registrationToken)}
+                  aria-describedby={!registrationOtpSent && registrationOtpError ? 'registrationOtpError' : undefined}
                 />
-                <button
+                {!registrationOtpSent && <button
                   type="button"
                   onClick={sendRegistrationOtp}
-                  disabled={isLoading || Boolean(registrationToken)}
-                  className="absolute inset-y-1 right-1 rounded-md bg-blue-700 px-3 text-xs font-medium text-white disabled:opacity-50"
+                  disabled={isLoading || Boolean(registrationOtpAction)}
+                  className="btn-primary auth-verify-button"
                 >
-                  Verify
-                </button>
+                  {registrationOtpAction === 'sending' ? 'Sending code…' : 'Verify email'}
+                </button>}
               </div>
               {!registrationToken && registrationOtpSent && (
-                <div className="mt-2 space-y-2">
-                  <input
-                    inputMode="numeric"
-                    maxLength="6"
-                    autoFocus
-                    value={registrationOtp}
-                    onChange={e => setRegistrationOtp(e.target.value.replace(/\D/g, ''))}
-                    className="input-field"
-                    placeholder="Enter 6-digit OTP"
-                  />
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="auth-otp-panel">
+                  <label htmlFor="registrationOtp" className="auth-field-label">Email verification code (OTP)</label>
+                  <p id="registrationOtpGuide" className="text-sm text-gray-600">Enter the 6-digit code sent to your email.</p>
+                  <div className="auth-verification-row">
+                    <input
+                      id="registrationOtp"
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      maxLength="6"
+                      autoFocus
+                      readOnly={Boolean(registrationOtpAction)}
+                      value={registrationOtp}
+                      onChange={e => setRegistrationOtp(e.target.value.replace(/\D/g, ''))}
+                      onKeyDown={event => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          verifyRegistrationOtp();
+                        }
+                      }}
+                      aria-describedby={registrationOtpError ? 'registrationOtpGuide registrationOtpError' : 'registrationOtpGuide'}
+                      className="input-field"
+                      placeholder="6-digit code"
+                    />
                     <button
                       type="button"
                       onClick={verifyRegistrationOtp}
-                      disabled={isLoading || registrationOtp.length !== 6 || registrationOtpTimer === 0}
-                      className="text-blue-700 font-medium disabled:opacity-50"
+                      disabled={isLoading || Boolean(registrationOtpAction) || registrationOtp.length !== 6 || registrationOtpTimer === 0}
+                      className="btn-primary auth-verify-button"
                     >
-                      Verify OTP
+                      {registrationOtpAction === 'verifying' ? 'Verifying…' : 'Verify OTP'}
                     </button>
+                  </div>
+                  <div className="auth-otp-actions">
+                    {registrationOtpTimer > 0 ? (
+                      <p className="auth-otp-expiry">Expires in <span className="font-mono">{formatTimer(registrationOtpTimer)}</span></p>
+                    ) : (
+                      <p className="auth-otp-expiry is-expired">Code expired</p>
+                    )}
                     <button
                       type="button"
                       onClick={sendRegistrationOtp}
-                      disabled={isLoading}
-                      className="text-blue-700 underline disabled:opacity-50"
+                      disabled={isLoading || Boolean(registrationOtpAction)}
+                      className="auth-text-link auth-otp-resend"
                     >
-                      Resend OTP
+                      {registrationOtpAction === 'sending' ? 'Sending code…' : 'Resend OTP'}
                     </button>
-                    {registrationOtpTimer > 0 ? (
-                      <span className="font-mono text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                        Expires in {formatTimer(registrationOtpTimer)}
-                      </span>
-                    ) : (
-                      <span className="font-medium text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-200">
-                        OTP expired. Click Resend OTP.
-                      </span>
-                    )}
                   </div>
                 </div>
               )}
-              {registrationToken && <p className="mt-1 text-xs text-green-700">Email verified.</p>}
+              {registrationOtpError && <p id="registrationOtpError" role="alert" className="mt-2 text-sm text-red-700">{registrationOtpError}</p>}
+              {registrationToken && <p role="status" className="auth-email-verified"><CheckCircle2 size={17} aria-hidden="true" /> Email verified</p>}
             </div>
             <div><label htmlFor="registerPhone" className="block text-sm font-medium text-gray-700 mb-1">Phone Number *</label><input id="registerPhone" type="tel" inputMode="numeric" name="phoneNumber" value={registration.phoneNumber} onChange={updateRegistration} className="input-field" placeholder="Exactly 10 digits" pattern="[0-9]{10}" minLength="10" maxLength="10" required /></div>
             <div>
@@ -470,35 +501,59 @@ const Login = () => {
               )}
             </div>
             <div><label htmlFor="registerGender" className="block text-sm font-medium text-gray-700 mb-1">Gender *</label><select id="registerGender" name="gender" value={registration.gender} onChange={updateRegistration} className="input-field" required><option value="">Select</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option></select></div>
+            <div><label htmlFor="registerBloodGroup" className="block text-sm font-medium text-gray-700 mb-1">Blood Group *</label><select id="registerBloodGroup" name="bloodGroup" value={registration.bloodGroup} onChange={updateRegistration} className="input-field" required><option value="">Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(value => <option key={value}>{value}</option>)}</select></div>
+            </div>
+          </fieldset>
+          <fieldset className="auth-form-section">
+            <legend>Academic details</legend>
+            <div className="auth-form-grid auth-form-grid-three">
             <div><label htmlFor="registerBranch" className="block text-sm font-medium text-gray-700 mb-1">Department *</label><select id="registerBranch" name="branch" value={registration.branch} onChange={updateRegistration} className="input-field" required><option value="">Select department</option>{DEPARTMENTS.map(value=><option key={value} value={value}>{value}</option>)}</select></div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><label htmlFor="registerYear" className="block text-sm font-medium text-gray-700 mb-1">Year *</label><select id="registerYear" name="year" value={registration.year} onChange={updateRegistration} className="input-field" disabled={!registration.branch} required><option value="">Select</option>{yearsForDepartment(registration.branch).map(value => <option key={value} value={value}>{value}</option>)}</select></div>
               <div><label htmlFor="registerSemester" className="block text-sm font-medium text-gray-700 mb-1">Semester *</label><select id="registerSemester" name="semester" value={registration.semester} onChange={updateRegistration} className="input-field" disabled={!registration.year} required><option value="">Select</option>{semestersForYear(registration.year).map(value => <option key={value} value={value}>{value}</option>)}</select></div>
             </div>
-            <div><label htmlFor="registerBloodGroup" className="block text-sm font-medium text-gray-700 mb-1">Blood Group *</label><select id="registerBloodGroup" name="bloodGroup" value={registration.bloodGroup} onChange={updateRegistration} className="input-field" required><option value="">Select</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(value => <option key={value}>{value}</option>)}</select></div>
+          </fieldset>
+          <fieldset className="auth-form-section">
+            <legend>Guardian and address</legend>
+            <div className="auth-form-grid">
             <div><label htmlFor="registerParentName" className="block text-sm font-medium text-gray-700 mb-1">Parent / Guardian Name *</label><input id="registerParentName" name="parentName" value={registration.parentName} onChange={updateRegistration} className="input-field" maxLength="100" required /></div>
             <div><label htmlFor="registerParentPhone" className="block text-sm font-medium text-gray-700 mb-1">Parent Phone Number *</label><input id="registerParentPhone" type="tel" inputMode="numeric" name="parentPhoneNumber" value={registration.parentPhoneNumber} onChange={updateRegistration} className="input-field" pattern="[0-9]{10}" minLength="10" maxLength="10" placeholder="Exactly 10 digits" required /></div>
-            <div className="sm:col-span-2"><label htmlFor="registerAddress" className="block text-sm font-medium text-gray-700 mb-1">Residential Address *</label><textarea id="registerAddress" name="address" value={registration.address} onChange={updateRegistration} className="input-field min-h-24" maxLength="500" required /></div>
-            <label className="block text-sm font-medium text-gray-700">
+            <div className="auth-form-wide"><label htmlFor="registerAddress" className="block text-sm font-medium text-gray-700 mb-1">Residential Address *</label><textarea id="registerAddress" name="address" value={registration.address} onChange={updateRegistration} className="input-field min-h-24" maxLength="500" required /></div>
+            </div>
+          </fieldset>
+          <fieldset className="auth-form-section">
+            <legend>Documents</legend>
+            <div className="auth-form-grid">
+            <label className="auth-upload">
               Student photo *
               <input required type="file" accept="image/jpeg,image/png" className="input-field mt-1"
                 onChange={event => setPhoto(event.target.files?.[0] || null)} />
               <span className="mt-1 block text-xs text-gray-500">JPEG or PNG, up to 2 MB. Used on your profile and bus pass.</span>
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="auth-upload">
               College ID card *
               <input required type="file" accept="image/jpeg,image/png" className="input-field mt-1"
                 onChange={event => setCollegeId(event.target.files?.[0] || null)} />
               <span className="mt-1 block text-xs text-gray-500">JPEG or PNG, up to 2 MB and 8 megapixels. Staff review this card with your bus application.</span>
             </label>
+            </div>
+          </fieldset>
+          <fieldset className="auth-form-section">
+            <legend>Password</legend>
+            <div className="auth-form-grid">
             <div><label htmlFor="registerPassword" className="block text-sm font-medium text-gray-700 mb-1">Password *</label><input id="registerPassword" type={showPassword ? 'text' : 'password'} name="password" value={registration.password} onChange={updateRegistration} className="input-field" minLength="8" maxLength="72" pattern={PASSWORD_PATTERN} title={PASSWORD_HELP} autoComplete="new-password" required /><span className="mt-1 block text-xs text-gray-500">{PASSWORD_HELP}</span></div>
             <div><label htmlFor="registerConfirmPassword" className="block text-sm font-medium text-gray-700 mb-1">Confirm Password *</label><input id="registerConfirmPassword" type={showPassword ? 'text' : 'password'} name="confirmPassword" value={registration.confirmPassword} onChange={updateRegistration} className="input-field" minLength="8" maxLength="72" pattern={PASSWORD_PATTERN} title={PASSWORD_HELP} autoComplete="new-password" required /></div>
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={showPassword} onChange={() => setShowPassword(value => !value)} /> Show passwords</label>
+          </fieldset>
+          <div className="auth-form-actions">
+            <p className="text-sm text-gray-600">Verify your email and upload both documents to create your account.</p>
+            <button type="submit" disabled={isLoading || !registrationToken || !photo || !collegeId || Boolean(registrationOtpAction)} className="auth-submit w-full btn-primary flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <><Loader2 className="animate-spin" size={20} aria-hidden="true" /> Creating account…</> : <><UserPlus size={18} aria-hidden="true" /> Create Account</>}</button>
+            <p className="auth-switch">Already registered? <Link to="/login" className="auth-text-link">Back to sign in</Link></p>
           </div>
-          <label className="flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={showPassword} onChange={() => setShowPassword(!showPassword)} /> Show passwords</label>
-          <button type="submit" disabled={isLoading || !registrationToken || !photo || !collegeId} className="w-full btn-primary py-3 flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <Loader2 className="animate-spin" size={20} /> : <><UserPlus size={18} /> Create Account</>}</button>
-          <Link to="/login" className="w-full text-sm text-blue-700 hover:text-blue-900 flex justify-center items-center gap-2"><ArrowLeft size={16} /> Back to sign in</Link>
         </form>}
-      </div>
+          </div>
+        </section>
+      </main>
     </div>
   );
 };
