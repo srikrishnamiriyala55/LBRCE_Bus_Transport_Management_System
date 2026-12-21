@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowRight, ArrowUpRight, BusFront, ChevronDown, Clock3, MapPin, Phone, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, BusFront, ChevronDown, Clock3, GraduationCap, MapPin, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import busPhoto from '../assets/transport/bus.webp';
+import campusAerial from '../assets/transport/campus-aerial.jpg';
 import campusPathPhoto from '../assets/transport/campus-path.webp';
 import campusPhoto from '../assets/transport/campus.webp';
 import fleetPhoto from '../assets/transport/fleet.webp';
@@ -68,7 +69,6 @@ export default function Home() {
       <a className="transport-skip" href="#main-content">Skip to content</a>
       <header className="transport-header">
         <div className="transport-container transport-header-inner">
-          
           <a href="#home" className="transport-wordmark">
             <img src="/logo.jpg" alt="" width="44" height="44" />
             <span><strong>LBRCE</strong><small>College Transport</small></span>
@@ -88,17 +88,19 @@ export default function Home() {
       <main id="main-content">
         <section className="transport-container transport-intro" aria-labelledby="transport-title">
           <div className="transport-hero">
-            <div className="transport-hero-content">
-              <p className="transport-eyebrow"><span /> LBRCE College Transport</p>
-              <h1 id="transport-title">Your ride to <em>campus</em> starts here.</h1>
-              <p className="transport-hero-description">Find your bus and boarding point, then sign in to apply for transport, check your fees, or view your bus pass.</p>
-              <a className="transport-button transport-button-yellow" href="#routes">Explore bus routes <ArrowDown size={18} aria-hidden="true" /></a>
-              <p className="transport-hero-place"><MapPin size={17} aria-hidden="true" /> Mylavaram, Andhra Pradesh</p>
-            </div>
             <figure className="transport-hero-photo">
-              <img src={busPhoto} alt="Yellow LBRCE college bus with another bus behind it" fetchpriority="high" />
-              <figcaption><BusFront size={19} aria-hidden="true" /> LBRCE College Bus Fleet</figcaption>
+              <img src={campusAerial} alt="Aerial view of the LBRCE campus in Mylavaram" fetchpriority="high" width="1499" height="547" />
+              <figcaption><MapPin size={17} aria-hidden="true" /> Mylavaram, Andhra Pradesh</figcaption>
             </figure>
+            <div className="transport-hero-content">
+              <p className="transport-eyebrow"><GraduationCap size={19} aria-hidden="true" /> LBRCE College Transport</p>
+              <h1 id="transport-title">Your ride to <em>campus starts here.</em></h1>
+              <p className="transport-hero-description">Find your bus and boarding point, then sign in to apply for transport, check your fees, or view your bus pass.</p>
+              <div className="transport-hero-actions">
+                <a className="transport-button transport-button-primary" href="#routes">Explore bus routes <ArrowDown size={18} aria-hidden="true" /></a>
+                <a className="transport-button transport-button-hero-outline" href="#campus">See campus</a>
+              </div>
+            </div>
           </div>
 
           <div className="transport-quick-links">
@@ -115,12 +117,12 @@ export default function Home() {
               <h2 id="transport-routes-title">Find your ride.</h2>
               <p>Search for a bus number or a boarding point. Open a route to see its published pickup times.</p>
             </div>
-            <label className="transport-search">
-              <span className="sr-only">Search by bus route or boarding point</span>
+            <div className="transport-search">
+              <label className="sr-only" htmlFor="transport-route-search">Search by bus route or boarding point</label>
               <Search size={19} aria-hidden="true" />
-              <input type="search" placeholder="Try J13 or Gannavaram" value={search} onChange={event => setSearch(event.target.value)} />
+              <input id="transport-route-search" type="search" placeholder="Try J13 or Gannavaram" value={search} onChange={event => setSearch(event.target.value)} />
               {search && <button type="button" aria-label="Clear route search" onClick={() => setSearch('')}><X size={17} aria-hidden="true" /></button>}
-            </label>
+            </div>
           </div>
           {query && <p className="transport-results" role="status">{matches.length} {matches.length === 1 ? 'route' : 'routes'} found</p>}
           {visibleRoutes.length ? (
@@ -148,9 +150,13 @@ export default function Home() {
                 <img src={campusPhoto} alt="The LBRCE academic blocks and tree-lined campus approach" loading="lazy" decoding="async" />
                 <figcaption>LBRCE campus</figcaption>
               </figure>
-              <figure>
+              <figure className="transport-gallery-academic">
                 <img src={campusPathPhoto} alt="Walkway alongside an LBRCE academic building" loading="lazy" decoding="async" />
                 <figcaption>Academic buildings</figcaption>
+              </figure>
+              <figure>
+                <img src={busPhoto} alt="Yellow LBRCE college bus with another bus behind it" loading="lazy" decoding="async" />
+                <figcaption>College bus</figcaption>
               </figure>
               <figure>
                 <img src={fleetPhoto} alt="Original college photographs of LBRCE’s yellow bus fleet" loading="lazy" decoding="async" />
@@ -182,7 +188,7 @@ export default function Home() {
           </div>
           <div className="transport-footer-bottom">
             <span>© {new Date().getFullYear()} LBRCE College Transport</span>
-            <span>Photos from <a href={catalog.source}>LBRCE Transport</a> and <a href="https://www.lbrce.ac.in/infrastructure.php">Campus Infrastructure</a></span>
+            <span>Photos from the LBRCE Alumni project, <a href={catalog.source}>LBRCE Transport</a> and <a href="https://www.lbrce.ac.in/infrastructure.php">Campus Infrastructure</a></span>
             <a href="#home">Back to top ↑</a>
           </div>
         </div>
