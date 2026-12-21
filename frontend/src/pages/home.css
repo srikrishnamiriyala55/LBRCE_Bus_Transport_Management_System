@@ -148,11 +148,21 @@
   font-weight: 650;
 }
 .transport-hero-photo figcaption {
+  z-index: 2;
   justify-content: end;
   right: 1.45rem;
   left: auto;
   color: #f6f9ff;
 }
+.transport-hero-photo figcaption a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.transport-hero-photo figcaption a:focus-visible { outline-color: #bfdbfe; }
 .transport-hero-photo figcaption svg { color: #bfdbfe; flex: none; }
 
 .transport-quick-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -229,6 +239,11 @@
 .transport-footer-grid address, .transport-footer-grid a { color: #e2eaff; font-size: .86rem; line-height: 1.55; }
 .transport-footer a:hover { color: white; text-decoration: underline; text-underline-offset: .2em; }
 .transport-footer a:focus-visible { outline-color: #bfdbfe; }
+.transport-location { margin-bottom: 1.6rem; }
+.transport-location-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; margin-bottom: .65rem; }
+.transport-location-head h2 { margin: 0; font-size: 1rem; }
+.transport-location-head a { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; color: #e2eaff; font-size: .87rem; }
+.transport-location iframe { display: block; width: 100%; height: clamp(250px, 30vw, 350px); border: 1px solid #405681; border-radius: 12px; background: var(--tint); }
 .transport-footer-bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .8rem 2rem; padding-top: 1.15rem; border-top: 1px solid #405681; color: #c6d6f0; font-size: .75rem; }
 .transport-footer-bottom a { text-decoration: underline; text-underline-offset: .2em; }
 
@@ -262,7 +277,7 @@
   .transport-hero h1 { font-size: clamp(2.55rem, 9.5vw, 4.05rem); }
   .transport-hero-photo img { height: 61%; object-position: 50% 29%; }
   .transport-hero-photo::after { background: linear-gradient(180deg, #12254c12 0%, #1d346429 19%, #0e1c42ed 47%, var(--navy) 62%); }
-  .transport-hero-photo figcaption { bottom: 1.05rem; left: clamp(20px, 6vw, 42px); right: auto; font-size: .78rem; }
+  .transport-hero-photo figcaption { bottom: .5rem; left: clamp(20px, 6vw, 42px); right: auto; font-size: .78rem; }
   .transport-hero-description { font-size: .95rem; margin-bottom: 1.2rem; }
   .transport-hero-actions .transport-button { padding-inline: .8rem; min-height: 44px; }
   .transport-quick-links { grid-template-columns: 1fr; }

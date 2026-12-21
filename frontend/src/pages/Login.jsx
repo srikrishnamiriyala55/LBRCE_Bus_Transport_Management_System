@@ -301,6 +301,8 @@ const Login = () => {
     }
   };
 
+  const showSignInLogo = !isRegistering && !loginChallenge && !signingIn;
+
   return (
     <div className="auth-page">
       <header className="auth-header">
@@ -325,7 +327,8 @@ const Login = () => {
 
         <section className="auth-panel" aria-labelledby="auth-title">
           <div className="auth-panel-inner">
-            <div className="auth-heading">
+            <div className={showSignInLogo ? 'auth-heading auth-heading-sign-in' : 'auth-heading'}>
+              {showSignInLogo && <img className="auth-sign-in-logo" src="/logo.jpg" alt="LBRCE college logo" width="96" height="96" />}
               <h1 id="auth-title">{isRegistering ? 'Create your student account' : loginChallenge ? 'Verify your sign-in' : 'Sign in to your account'}</h1>
               {!loginChallenge && <p>{isRegistering ? 'Have your college ID and a profile photo ready.' : 'Access your LBRCE transport portal.'}</p>}
             </div>

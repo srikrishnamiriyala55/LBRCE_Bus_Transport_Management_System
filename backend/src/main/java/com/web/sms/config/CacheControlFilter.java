@@ -32,12 +32,7 @@ public class CacheControlFilter extends OncePerRequestFilter {
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "same-origin");
         response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(self)");
-        response.setHeader("Content-Security-Policy",
-                "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; " +
-                "script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; " +
-                "img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; " +
-                "frame-src https://api.razorpay.com https://*.razorpay.com; " +
-                "connect-src 'self' https://api.razorpay.com https://*.razorpay.com");
+        response.setHeader("Content-Security-Policy", SecurityConfig.CONTENT_SECURITY_POLICY);
 
         filterChain.doFilter(request, response);
     }

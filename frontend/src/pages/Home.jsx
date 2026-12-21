@@ -10,6 +10,8 @@ import catalog from '../data/collegeTransportCatalog.json';
 import './home.css';
 
 const collegeName = 'Lakireddy Bali Reddy College of Engineering';
+const collegeMapEmbed = 'https://www.google.com/maps/embed?pb=%211m18%211m12%211m3%211d3820.5542887914007%212d80.63260511434504%213d16.74907662530932%212m3%211f0%212f0%213f0%213m2%211i1024%212i768%214f13.1%213m3%211m2%211s0x3a35dcd4e3536a51%3A0x2c2b18ea19cc6cfb%212sLakireddy+Bali+Reddy+College+of+Engineering%215e0%213m2%211sen%212sin%214v1627914001821%215m2%211sen%212sin';
+const collegeMapLink = 'https://www.google.com/maps/search/?api=1&query=16.749072%2C80.634794';
 const featuredRoutes = new Set(['S1', 'S2', 'S3']);
 const formatPlace = (name) => name.toLowerCase()
   .replace(/\b[a-z]/g, letter => letter.toUpperCase())
@@ -90,7 +92,9 @@ export default function Home() {
           <div className="transport-hero">
             <figure className="transport-hero-photo">
               <img src={campusAerial} alt="Aerial view of the LBRCE campus in Mylavaram" fetchpriority="high" width="1499" height="547" />
-              <figcaption><MapPin size={17} aria-hidden="true" /> Mylavaram, Andhra Pradesh</figcaption>
+              <figcaption>
+                <a href="#campus-location"><MapPin size={17} aria-hidden="true" /> Mylavaram, Andhra Pradesh</a>
+              </figcaption>
             </figure>
             <div className="transport-hero-content">
               <p className="transport-eyebrow"><GraduationCap size={19} aria-hidden="true" /> LBRCE College Transport</p>
@@ -185,6 +189,20 @@ export default function Home() {
               <a href="tel:+918659222933"><Phone size={15} aria-hidden="true" /> 08659 222933</a>
             </div>
           </div>
+          <section className="transport-location" id="campus-location" aria-labelledby="campus-location-title" tabIndex={-1}>
+            <div className="transport-location-head">
+              <h2 id="campus-location-title">College location</h2>
+              <a href={collegeMapLink} target="_blank" rel="noopener noreferrer">
+                Open in Google Maps <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </div>
+            <iframe
+              src={collegeMapEmbed}
+              title={`Google Maps location of ${collegeName}`}
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+          </section>
           <div className="transport-footer-bottom">
             <span>© {new Date().getFullYear()} LBRCE College Transport</span>
             <a href="#home">Back to top ↑</a>

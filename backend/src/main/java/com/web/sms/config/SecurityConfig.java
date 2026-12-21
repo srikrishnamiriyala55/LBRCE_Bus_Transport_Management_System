@@ -28,6 +28,13 @@ import java.util.Arrays;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    static final String CONTENT_SECURITY_POLICY =
+            "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; " +
+            "script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; " +
+            "img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; " +
+            "frame-src https://api.razorpay.com https://*.razorpay.com https://www.google.com/maps/embed; " +
+            "connect-src 'self' https://api.razorpay.com https://*.razorpay.com";
+
     @Value("${cors.allowed-origins}")
     private String allowedOrigins;
 
@@ -86,7 +93,7 @@ public class SecurityConfig {
                 .frameOptions(frame -> frame.deny())
                 .contentTypeOptions(contentType -> {})
                 .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
-                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.razorpay.com; font-src 'self' data:; frame-src https://api.razorpay.com https://*.razorpay.com; connect-src 'self' https://api.razorpay.com https://*.razorpay.com"))
+                .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                 .permissionsPolicyHeader(policy -> policy.policy("camera=(), microphone=(), geolocation=(), payment=(self)"))
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

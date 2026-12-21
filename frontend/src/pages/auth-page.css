@@ -66,6 +66,8 @@
 .auth-panel-inner { width: min(100%, 420px); margin-inline: auto; }
 .auth-layout-register .auth-panel-inner { width: 100%; }
 .auth-heading { margin-bottom: 1.75rem; }
+.auth-heading-sign-in { text-align: center; }
+.auth-sign-in-logo { display: block; width: clamp(72px, 8vw, 96px); height: auto; margin: 0 auto 1rem; }
 .auth-heading h1 { font: 400 clamp(2.35rem, 3.3vw, 3.45rem)/1.06 var(--auth-serif); letter-spacing: -.05em; text-wrap: balance; }
 .auth-heading p { margin-top: .65rem; color: var(--auth-muted); font-size: .96rem; line-height: 1.55; }
 .auth-field-label { display: block; margin-bottom: .4rem; color: #253651; font-size: .875rem; font-weight: 650; }
