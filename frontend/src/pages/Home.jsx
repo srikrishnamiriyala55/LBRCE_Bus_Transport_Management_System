@@ -1,11 +1,11 @@
+import { ArrowDown, ArrowRight, ArrowUpRight, BusFront, ChevronDown, Clock3, MapPin, Phone, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight, ArrowUpRight, BusFront, ChevronDown, Clock3, MapPin, Phone, Search, X } from 'lucide-react';
-import catalog from '../data/collegeTransportCatalog.json';
 import busPhoto from '../assets/transport/bus.webp';
-import fleetPhoto from '../assets/transport/fleet.webp';
-import campusPhoto from '../assets/transport/campus.webp';
 import campusPathPhoto from '../assets/transport/campus-path.webp';
+import campusPhoto from '../assets/transport/campus.webp';
+import fleetPhoto from '../assets/transport/fleet.webp';
+import catalog from '../data/collegeTransportCatalog.json';
 import './home.css';
 
 const collegeName = 'Lakireddy Bali Reddy College of Engineering';
@@ -68,10 +68,7 @@ export default function Home() {
       <a className="transport-skip" href="#main-content">Skip to content</a>
       <header className="transport-header">
         <div className="transport-container transport-header-inner">
-          <nav className="transport-auth" aria-label="Account">
-            <Link className="transport-button transport-button-outline" to="/login">Login</Link>
-            <Link className="transport-button transport-button-dark" to="/signup">Sign Up <ArrowUpRight size={15} aria-hidden="true" /></Link>
-          </nav>
+          
           <a href="#home" className="transport-wordmark">
             <img src="/logo.jpg" alt="" width="44" height="44" />
             <span><strong>LBRCE</strong><small>College Transport</small></span>
@@ -80,6 +77,10 @@ export default function Home() {
             <a href="#routes">Bus Routes</a>
             <a href="#campus">Campus</a>
             <a href="#contact">Contact</a>
+          </nav>
+          <nav className="transport-auth" aria-label="Account">
+            <Link className="transport-button transport-button-outline" to="/login">Login</Link>
+            <Link className="transport-button transport-button-dark" to="/signup">Sign Up <ArrowUpRight size={15} aria-hidden="true" /></Link>
           </nav>
         </div>
       </header>
