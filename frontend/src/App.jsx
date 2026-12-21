@@ -3,6 +3,7 @@ const BusCapacityPage = lazy(() => import('./pages/admin/BusCapacityPage'));
 const FacultyManagementPage = lazy(() => import('./pages/FacultyManagementPage'));
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
+const Home = lazy(() => import('./pages/Home'));
 const Login = lazy(() => import('./pages/Login'));
 const VerifyPassPage = lazy(() => import('./pages/VerifyPassPage'));
 import { ToastProvider } from './components/common/Toast';
@@ -51,8 +52,9 @@ function App() {
     <ToastProvider>
       <Suspense fallback={<div className="p-8 text-center text-gray-500" role="status">Loading page...</div>}>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login key="login" />} />
+        <Route path="/signup" element={<Login key="signup" />} />
         <Route path="/verify-pass" element={<VerifyPassPage />} />
 
         {/* Student Routes */}
@@ -108,7 +110,7 @@ function App() {
         </Route>
 
         {/* Catch all */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
     </ToastProvider>

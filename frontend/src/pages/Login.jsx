@@ -1,18 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../utils/axios';
 import { ArrowLeft, Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
 import { DEPARTMENTS, PASSWORD_HELP, PASSWORD_PATTERN, normalizePhone, semestersForYear, yearsForDepartment } from '../utils/academicOptions';
 
+const registrationSuccess = 'Account created. You can sign in and apply for a bus. Your documents will be reviewed with your application.';
+
 const Login = () => {
-  const [rollNumber, setRollNumber] = useState('');
+  const { pathname, state } = useLocation();
+  const isRegistering = pathname === '/signup';
+  const [rollNumber, setRollNumber] = useState(state?.registeredRollNumber || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [success, setSuccess] = useState('');
+  const [success, setSuccess] = useState(state?.registeredRollNumber ? registrationSuccess : '');
   const [rollNumberStatus, setRollNumberStatus] = useState('idle');
   const [photo, setPhoto] = useState(null);
   const [collegeId, setCollegeId] = useState(null);
@@ -69,6 +72,8 @@ const Login = () => {
   
   const { login, completeOtpLogin } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   const navigateForRole = (user) => {
     // After a 401, axios.js saves the current URL so we can redirect back after login
@@ -237,13 +242,6 @@ const Login = () => {
     }));
   };
 
-  const openRegistration = () => {
-    setError('');
-    setSuccess('');
-    setRegistrationOtpTimer(0);
-    setIsRegistering(true);
-  };
-
   const handleRegistration = async (event) => {
     event.preventDefault();
     setError('');
@@ -290,17 +288,7 @@ const Login = () => {
       formData.append('collegeId', collegeId);
       await api.post('/auth/register/student', formData);
       const studentId = registration.rollNumber.trim().toUpperCase();
-      setRollNumber(studentId);
-      setPassword('');
-      setRegistration({ rollNumber: '', name: '', email: '', phoneNumber: '', branch: '', year: '', semester: '', dob: '', gender: '', address: '', bloodGroup: '', parentName: '', parentPhoneNumber: '', password: '', confirmPassword: '' });
-      setPhoto(null);
-      setCollegeId(null);
-      setRegistrationOtp('');
-      setRegistrationOtpSent(false);
-      setRegistrationOtpTimer(0);
-      setRegistrationToken('');
-      setIsRegistering(false);
-      setSuccess('Account created. You can sign in and apply for a bus. Your documents will be reviewed with your application.');
+      navigate('/login', { replace: true, state: { registeredRollNumber: studentId } });
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to create the account. Please try again.');
     } finally {
@@ -311,6 +299,9 @@ const Login = () => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <div className={`${isRegistering ? 'max-w-4xl' : 'max-w-md'} w-full bg-white rounded-xl shadow-lg border border-gray-100 p-4 sm:p-8`}>
+        <Link to="/" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-blue-700 hover:underline">
+          <ArrowLeft size={16} aria-hidden="true" /> Home
+        </Link>
         <div className="flex flex-col items-center mb-8 text-center">
           <img src="/logo.jpg" alt="LBRCE Logo" className="h-20 w-20 mb-4" />
           <h1 className="text-xl font-bold text-blue-800 uppercase">
@@ -386,9 +377,9 @@ const Login = () => {
             {isLoading ? <><Loader2 className="animate-spin" size={20} /> Checking sign-in…</> : 'Sign In'}
           </button>
           <div className="relative py-1"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-xs uppercase text-gray-400">New student</span></div></div>
-          <button type="button" onClick={openRegistration} className="w-full btn-secondary py-3 flex justify-center items-center gap-2">
+          <Link to="/signup" className="w-full btn-secondary py-3 flex justify-center items-center gap-2">
             <UserPlus size={18} /> Create Student Account
-          </button>
+          </Link>
         </form> : <form onSubmit={handleRegistration} className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label htmlFor="registerStudentId" className="block text-sm font-medium text-gray-700 mb-1">Student ID *</label><input id="registerStudentId" name="rollNumber" value={registration.rollNumber} onChange={updateRegistration} className={`input-field uppercase ${rollNumberStatus === 'exists' ? 'border-red-500 focus:ring-red-500' : ''}`} placeholder="e.g. 21761A0501" maxLength="30" aria-describedby="rollNumberStatus" required />{rollNumberStatus === 'exists' && <span id="rollNumberStatus" className="mt-1 block text-xs text-red-600">User with roll number {registration.rollNumber.trim().toUpperCase()} already exists.</span>}</div>
@@ -505,7 +496,7 @@ const Login = () => {
           </div>
           <label className="flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={showPassword} onChange={() => setShowPassword(!showPassword)} /> Show passwords</label>
           <button type="submit" disabled={isLoading || !registrationToken || !photo || !collegeId} className="w-full btn-primary py-3 flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <Loader2 className="animate-spin" size={20} /> : <><UserPlus size={18} /> Create Account</>}</button>
-          <button type="button" disabled={isLoading} onClick={() => { setIsRegistering(false); setError(''); }} className="w-full text-sm text-blue-700 hover:text-blue-900 flex justify-center items-center gap-2"><ArrowLeft size={16} /> Back to sign in</button>
+          <Link to="/login" className="w-full text-sm text-blue-700 hover:text-blue-900 flex justify-center items-center gap-2"><ArrowLeft size={16} /> Back to sign in</Link>
         </form>}
       </div>
     </div>
