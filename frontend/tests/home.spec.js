@@ -6,6 +6,12 @@ test('the public home opens first and links directly to login and student regist
   const account = page.getByRole('navigation', { name: 'Account' });
   const campus = page.getByRole('img', { name: 'Aerial view of the LBRCE campus in Mylavaram' });
   await expect.poll(() => campus.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  const campusHeading = page.getByRole('heading', { name: 'Good days start with a good ride.' });
+  const campusDescription = page.getByText('From your neighbourhood stop to the LBRCE campus in Mylavaram.', { exact: true });
+  const headingBounds = await campusHeading.boundingBox();
+  const descriptionBounds = await campusDescription.boundingBox();
+  expect(descriptionBounds.x).toBeCloseTo(headingBounds.x);
+  expect(descriptionBounds.y).toBeGreaterThanOrEqual(headingBounds.y + headingBounds.height);
   const wordmark = await page.locator('.transport-wordmark').boundingBox();
   expect((await account.boundingBox()).x).toBeGreaterThan(wordmark.x + wordmark.width);
   await account.getByRole('link', { name: 'Sign Up' }).click();
@@ -28,6 +34,10 @@ test('the mobile route directory searches all routes and reveals published picku
   expect(account.x).toBeGreaterThan(wordmark.x + wordmark.width);
   await page.getByRole('link', { name: 'Explore bus routes' }).click();
   const search = page.getByRole('searchbox', { name: 'Search by bus route or boarding point' });
+  await expect(search).toHaveAttribute('placeholder', 'Type S1 or Nidamanuru');
+  await expect(page.locator('#routes .transport-route-code')).toHaveText(['S1', 'S2', 'S3']);
+  await expect(page.getByRole('link', { name: 'Official college timetable' })).toHaveCount(0);
+  await expect(page.getByText('Photos from the LBRCE Alumni project', { exact: false })).toHaveCount(0);
   await search.fill('Gannavaram');
   await expect(page.getByRole('status')).toHaveText('2 routes found');
   await search.fill('J12');

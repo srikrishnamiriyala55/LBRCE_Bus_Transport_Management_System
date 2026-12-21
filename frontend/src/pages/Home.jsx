@@ -10,7 +10,7 @@ import catalog from '../data/collegeTransportCatalog.json';
 import './home.css';
 
 const collegeName = 'Lakireddy Bali Reddy College of Engineering';
-const featuredRoutes = new Set(['S1', 'J4', 'J13']);
+const featuredRoutes = new Set(['S1', 'S2', 'S3']);
 const formatPlace = (name) => name.toLowerCase()
   .replace(/\b[a-z]/g, letter => letter.toUpperCase())
   .replace(/\b(Rtc|Esi|Sbi|Ntr|Srr)\b/g, abbreviation => abbreviation.toUpperCase());
@@ -120,7 +120,7 @@ export default function Home() {
             <div className="transport-search">
               <label className="sr-only" htmlFor="transport-route-search">Search by bus route or boarding point</label>
               <Search size={19} aria-hidden="true" />
-              <input id="transport-route-search" type="search" placeholder="Try J13 or Gannavaram" value={search} onChange={event => setSearch(event.target.value)} />
+              <input id="transport-route-search" type="search" placeholder="Type S1 or Nidamanuru" value={search} onChange={event => setSearch(event.target.value)} />
               {search && <button type="button" aria-label="Clear route search" onClick={() => setSearch('')}><X size={17} aria-hidden="true" /></button>}
             </div>
           </div>
@@ -128,12 +128,11 @@ export default function Home() {
           {visibleRoutes.length ? (
             <div className="transport-route-grid">{visibleRoutes.map(route => <RouteCard key={route.code} route={route} />)}</div>
           ) : <p className="transport-no-results">No routes match that search. Try a nearby boarding point or route code.</p>}
-          <div className="transport-route-footer">
-            {!query && <button className="transport-button transport-button-outline" type="button" onClick={() => setShowAll(value => !value)}>
+          {!query && (
+            <button className="transport-button transport-button-outline transport-route-footer" type="button" onClick={() => setShowAll(value => !value)}>
               {showAll ? 'Show featured routes' : 'View all routes'} <ChevronDown size={17} aria-hidden="true" className={showAll ? 'transport-chevron-up' : ''} />
-            </button>}
-            <a className="transport-text-link" href={catalog.source}>Official college timetable <ArrowUpRight size={16} aria-hidden="true" /></a>
-          </div>
+            </button>
+          )}
         </section>
 
         <section className="transport-campus" id="campus" aria-labelledby="transport-campus-title">
@@ -142,8 +141,8 @@ export default function Home() {
               <div>
                 <p className="transport-eyebrow"><span /> Campus &amp; fleet</p>
                 <h2 id="transport-campus-title">Good days start with a good ride.</h2>
+                <p>From your neighbourhood stop to the LBRCE campus in Mylavaram.</p>
               </div>
-              <p>From your neighbourhood stop to the LBRCE campus in Mylavaram.</p>
             </div>
             <div className="transport-gallery">
               <figure className="transport-gallery-main">
@@ -188,7 +187,6 @@ export default function Home() {
           </div>
           <div className="transport-footer-bottom">
             <span>© {new Date().getFullYear()} LBRCE College Transport</span>
-            <span>Photos from the LBRCE Alumni project, <a href={catalog.source}>LBRCE Transport</a> and <a href="https://www.lbrce.ac.in/infrastructure.php">Campus Infrastructure</a></span>
             <a href="#home">Back to top ↑</a>
           </div>
         </div>

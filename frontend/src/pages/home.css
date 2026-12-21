@@ -205,12 +205,11 @@
 .transport-route th { padding: .45rem .2rem; color: var(--muted); font-size: .72rem; }
 .transport-route td { padding: .5rem .2rem; border-top: 1px solid var(--line); }
 .transport-route th:last-child, .transport-route td:last-child { text-align: right; white-space: nowrap; }
-.transport-route-footer { display: flex; align-items: center; flex-wrap: wrap; gap: .9rem 1.2rem; margin-top: 1.3rem; }
-.transport-text-link { display: inline-flex; align-items: center; gap: .3rem; color: var(--blue-deep); font-size: .87rem; font-weight: 700; text-decoration: underline; text-underline-offset: .22em; }
+.transport-route-footer { margin-top: 1.3rem; }
 .transport-no-results { padding: 1.5rem; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); }
 
 .transport-campus { border-top: 1px solid var(--line); background: var(--tint); padding-block: clamp(50px, 6.5vw, 88px); }
-.transport-campus .transport-section-head > p { max-width: 31ch; }
+.transport-campus .transport-section-head { display: block; }
 .transport-gallery { display: grid; grid-template-columns: 1.55fr .54fr .54fr; grid-template-rows: repeat(2, clamp(148px, 18vw, 232px)); gap: 12px; }
 .transport-gallery figure { border-radius: 12px; }
 .transport-gallery-main { grid-row: span 2; }
