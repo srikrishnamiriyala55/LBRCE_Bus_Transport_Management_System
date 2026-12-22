@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../utils/axios';
 
-export default function useProtectedPhoto(path) {
+export default function useProtectedPhoto(path, revision = 0) {
   const [result, setResult] = useState(null);
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export default function useProtectedPhoto(path) {
       controller.abort();
       if (photoUrl) URL.revokeObjectURL(photoUrl);
     };
-  }, [path]);
+  }, [path, revision]);
 
   const resolved = Boolean(path && result?.path === path);
   return {

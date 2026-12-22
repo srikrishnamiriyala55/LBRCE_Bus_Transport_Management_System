@@ -7,7 +7,7 @@ import Modal from '../../components/common/Modal';
 import { CreditCard, ShieldCheck } from 'lucide-react';
 import DataTable from '../../components/common/DataTable';
 import { formatINR } from '../../utils/currency';
-import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, loadRazorpayCheckout, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 
 const FeeViewPage = () => {
   const [fees, setFees] = useState([]);
@@ -63,6 +63,7 @@ const FeeViewPage = () => {
 
     setProcessing(true);
     try {
+      await loadRazorpayCheckout();
       const { data: order } = await api.post('/student/payments/order', {
         feeId: selectedFee.id,
         amount

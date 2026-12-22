@@ -7,6 +7,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
 import { DEPARTMENTS, PASSWORD_HELP, PASSWORD_PATTERN, normalizePhone } from '../../utils/academicOptions';
 import api from '../../utils/axios';
+import useProtectedPhoto from '../../hooks/useProtectedPhoto';
 
 const InchargeManagementPage = () => {
   const [incharges, setIncharges] = useState([]);
@@ -18,7 +19,8 @@ const InchargeManagementPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [viewing, setViewing] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const { photoUrl, photoLoading, onPhotoError } = useProtectedPhoto(viewing ? `/admin/incharges/${viewing.id}/photo` : null, photoRevision);
   const [form, setForm] = useState({
     teacherId: '',
     name: '',
@@ -96,8 +98,7 @@ const InchargeManagementPage = () => {
       addToast(err.response?.data?.message || 'Failed to save incharge', 'error');
     }
   };
-  const viewIncharge = async (incharge) => { try { if (photoUrl) URL.revokeObjectURL(photoUrl); let nextPhoto = ''; try { const response = await api.get(`/admin/incharges/${incharge.id}/photo`, { responseType: 'blob' }); nextPhoto = URL.createObjectURL(response.data); } catch (error) { if (error.response?.status !== 404) throw error; } setPhotoUrl(nextPhoto); setViewing(incharge); } catch (error) { addToast(error.response?.data?.message || 'Unable to load In-Charge details', 'error'); } };
-  const uploadPhoto = async (incharge, file) => { if (!file) return; if (!['image/jpeg','image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) { addToast('Choose a JPEG or PNG photo up to 2 MB', 'error'); return; } try { const data = new FormData(); data.append('photo', file); await api.put(`/admin/incharges/${incharge.id}/photo`, data); addToast('In-Charge photo updated', 'success'); await viewIncharge(incharge); } catch (error) { addToast(error.response?.data?.message || 'Unable to update photo', 'error'); } };
+  const uploadPhoto = async (incharge, file) => { if (!file) return; if (!['image/jpeg','image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) { addToast('Choose a JPEG or PNG photo up to 2 MB', 'error'); return; } try { const data = new FormData(); data.append('photo', file); await api.put(`/admin/incharges/${incharge.id}/photo`, data); addToast('In-Charge photo updated', 'success'); setPhotoRevision(value => value + 1); } catch (error) { addToast(error.response?.data?.message || 'Unable to update photo', 'error'); } };
 
   const filteredIncharges = useMemo(() => {
     const term = searchText.trim().toLowerCase();
@@ -126,7 +127,7 @@ const InchargeManagementPage = () => {
       label: 'Actions',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button onClick={() => viewIncharge(row)} className="inline-flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800" title="View In-Charge details"><Eye size={14} /> View</button>
+          <button onClick={() => setViewing(row)} className="inline-flex items-center gap-1 rounded bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800" title="View In-Charge details"><Eye size={14} /> View</button>
           <button type="button" onClick={() => handleOpenModal(row)} className="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-800" title="Edit In-Charge details"><Pencil size={14} /> Edit</button>
         </div>
       )
@@ -269,8 +270,8 @@ const InchargeManagementPage = () => {
           </div>
         </form>
       </Modal>
-      <Modal isOpen={Boolean(viewing)} onClose={() => { if (photoUrl) URL.revokeObjectURL(photoUrl); setPhotoUrl(''); setViewing(null); }} title="In-Charge Details" size="lg">
-        {viewing && <div className="space-y-5"><div className="flex flex-col gap-4 sm:flex-row sm:items-center"><div className="flex h-32 w-28 items-center justify-center overflow-hidden rounded-lg border bg-gray-50 text-center text-xs text-gray-400">{photoUrl ? <img src={photoUrl} alt={viewing.name} className="h-full w-full object-cover" /> : 'Photo unavailable'}</div><label className="btn-secondary inline-flex w-fit cursor-pointer items-center gap-2"><Upload size={16} /> Update photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { uploadPhoto(viewing, event.target.files?.[0]); event.target.value = ''; }} /></label></div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{[['Teacher ID',viewing.teacherId],['Name',viewing.name],['Email',viewing.email],['Phone Number',viewing.phoneNumber],['Department',viewing.department],['Designation',viewing.designation],['Status',viewing.status],['Address',viewing.address]].map(([label,value])=><div key={label} className={label==='Address'?'sm:col-span-2':''}><p className="text-xs font-medium uppercase text-gray-500">{label}</p><p className="mt-1 break-words font-medium">{value || '—'}</p></div>)}</div></div>}
+      <Modal isOpen={Boolean(viewing)} onClose={() => setViewing(null)} title="In-Charge Details" size="lg">
+        {viewing && <div className="space-y-5"><div className="flex flex-col gap-4 sm:flex-row sm:items-center"><div className="flex h-32 w-28 items-center justify-center overflow-hidden rounded-lg border bg-gray-50 text-center text-xs text-gray-400">{photoUrl ? <img src={photoUrl} alt={viewing.name} onError={onPhotoError} className="h-full w-full object-cover" /> : photoLoading ? <span role="status">Loading photo…</span> : 'Photo unavailable'}</div><label className="btn-secondary inline-flex w-fit cursor-pointer items-center gap-2"><Upload size={16} /> Update photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { uploadPhoto(viewing, event.target.files?.[0]); event.target.value = ''; }} /></label></div><div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{[['Teacher ID',viewing.teacherId],['Name',viewing.name],['Email',viewing.email],['Phone Number',viewing.phoneNumber],['Department',viewing.department],['Designation',viewing.designation],['Status',viewing.status],['Address',viewing.address]].map(([label,value])=><div key={label} className={label==='Address'?'sm:col-span-2':''}><p className="text-xs font-medium uppercase text-gray-500">{label}</p><p className="mt-1 break-words font-medium">{value || '—'}</p></div>)}</div></div>}
       </Modal>
     </div>
   );

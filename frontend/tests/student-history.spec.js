@@ -23,6 +23,41 @@ test('the dashboard and student menu share one data request', async ({ page }) =
   expect(requests).toBe(1);
 });
 
+test('transfer selection submits only a stop from the last selected bus', async ({ page }) => {
+  await page.route('**/api/student/dashboard', route => route.fulfill({ json: {
+    transportationStatus: 'ALLOCATED', canTransfer: true, usedTransfersCount: 0, busNumber: 'J1',
+  } }));
+  let submitted;
+  await page.route('**/api/student/transfers', route => {
+    if (route.request().method() === 'POST') submitted = route.request().postDataJSON();
+    return route.fulfill({ json: [] });
+  });
+  await page.route('**/api/student/buses', route => route.fulfill({ json: [
+    { id: 2, busNumber: 'J2' }, { id: 3, busNumber: 'J3' },
+  ] }));
+  let releaseFirst;
+  const delayed = new Promise(resolve => { releaseFirst = resolve; });
+  await page.route('**/api/student/buses/2/boarding-points', async route => {
+    await delayed;
+    await route.fulfill({ json: [{ id: 20, stationName: 'First route stop' }] });
+  });
+  await page.route('**/api/student/buses/3/boarding-points', route => route.fulfill({ json: [{ id: 30, stationName: 'Last route stop' }] }));
+  await page.goto('/student/transfers');
+  const bus = page.getByLabel('New Bus');
+  const first = page.waitForRequest('**/api/student/buses/2/boarding-points');
+  try {
+    await bus.selectOption('2');
+    await first;
+    await bus.selectOption('3');
+    await page.getByLabel('New Boarding Point').selectOption('30');
+  } finally {
+    releaseFirst();
+  }
+  await page.getByLabel('Reason for Transfer').fill('  Changed address  ');
+  await page.getByRole('button', { name: 'Submit Request' }).click();
+  await expect.poll(() => submitted).toEqual({ requestedBusId: '3', requestedBoardingPointId: '30', reason: 'Changed address' });
+});
+
 test('student history uses its own route and Profile is the last menu item', async ({ page }) => {
   let historyRequests = 0;
   await page.route('**/api/student/profile', route => route.fulfill({
@@ -58,6 +93,37 @@ test('student history uses its own route and Profile is the last menu item', asy
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('bus-pass-2025-26-STU001.pdf');
+});
+
+test('a checkout download failure creates no order and allows a successful retry', async ({ page }) => {
+  await page.route('**/api/student/fees', route => route.fulfill({ json: [
+    { id: 4, academicYear: '2025-26', remainingAmount: 120, totalAmount: 120, status: 'PENDING' },
+  ] }));
+  await page.route('**/api/student/payments', route => route.fulfill({ json: [] }));
+  let orders = 0;
+  await page.route('**/api/student/payments/order', route => {
+    orders++;
+    expect(route.request().postDataJSON()).toEqual({ feeId: 4, amount: 120 });
+    return route.fulfill({ json: { orderId: 'test-order', amountPaise: 12000, currency: 'INR' } });
+  });
+  let attempts = 0;
+  await page.route('https://checkout.razorpay.com/v1/checkout.js', route => {
+    attempts++;
+    return attempts === 1 ? route.abort() : route.fulfill({
+      contentType: 'application/javascript',
+      body: 'window.Razorpay = class { on() {} open() { window.checkoutOpened = true; } };',
+    });
+  });
+  await page.goto('/student/fees');
+  await page.getByRole('button', { name: /Pay Outstanding Balance/ }).click();
+  const pay = page.getByRole('dialog').getByRole('button', { name: /Pay ₹/ });
+  await pay.click();
+  await expect(page.getByText(/Unable to load secure payment checkout/)).toBeVisible();
+  expect(orders).toBe(0);
+  await pay.click();
+  await expect.poll(() => page.evaluate(() => window.checkoutOpened)).toBe(true);
+  expect(orders).toBe(1);
+  expect(attempts).toBe(2);
 });
 
 for (const section of ['profile', 'pass']) {

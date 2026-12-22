@@ -47,6 +47,18 @@ const BusManagementPage = () => {
     });
   }, []);
 
+  const stopsByBus = useMemo(() => {
+    const groups = new Map();
+    for (const point of boardingPoints) {
+      if (!groups.has(point.busId)) groups.set(point.busId, []);
+      groups.get(point.busId).push(point);
+    }
+    for (const stops of groups.values()) {
+      stops.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0) || a.id - b.id);
+    }
+    return groups;
+  }, [boardingPoints]);
+
   const filteredBuses = useMemo(() => {
     const term = searchText.trim().toLowerCase();
     return buses.filter((bus) => {
@@ -55,24 +67,25 @@ const BusManagementPage = () => {
         (bus.startingPoint || '').toLowerCase().includes(term) ||
         (bus.endingPoint || '').toLowerCase().includes(term) ||
         (bus.inchargeName || '').toLowerCase().includes(term) ||
-        boardingPoints.some(point => point.busId === bus.id && (point.stationName || '').toLowerCase().includes(term));
+        stopsByBus.get(bus.id)?.some(point => (point.stationName || '').toLowerCase().includes(term));
       const matchesStatus = !statusFilter || bus.status === statusFilter;
       return matchesSearch && matchesStatus && (!busFilter || String(bus.id) === busFilter) &&
-        (!pointFilter || boardingPoints.some(point => point.busId === bus.id && point.stationName === pointFilter));
+        (!pointFilter || stopsByBus.get(bus.id)?.some(point => point.stationName === pointFilter));
     });
-  }, [buses, boardingPoints, searchText, statusFilter, busFilter, pointFilter]);
+  }, [buses, stopsByBus, searchText, statusFilter, busFilter, pointFilter]);
 
-  const routeStops = (busId) => boardingPoints.filter(point => point.busId === busId)
-    .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0) || a.id - b.id);
-  const publishedRoute = (code) => collegeTransport.routes.find(route => route.code === code);
+  const routeStops = (busId) => stopsByBus.get(busId) || [];
+  const selectedRoute = useMemo(() => collegeTransport.routes.find(route => route.code === routeBus?.busNumber), [routeBus]);
+  const publishedTimes = useMemo(() => new Map(selectedRoute?.stops.map(stop => [stop.name, stop.time])), [selectedRoute]);
+  const stationNames = useMemo(() => [...new Set(boardingPoints.map(point => point.stationName).filter(Boolean))].sort(), [boardingPoints]);
 
-  const existingStartingPoints = Array.from(
+  const existingStartingPoints = useMemo(() => Array.from(
     new Map(
       boardingPoints
         .filter((point) => point.status === 'ACTIVE' && point.stationName?.trim())
         .map((point) => [point.stationName.trim().toLowerCase(), point.stationName.trim()])
     ).values()
-  ).sort((left, right) => left.localeCompare(right));
+  ).sort((left, right) => left.localeCompare(right)), [boardingPoints]);
 
   const fetchBuses = async () => {
     setLoading(true);
@@ -149,7 +162,11 @@ const BusManagementPage = () => {
     }
   };
 
-  const assignedBusCount = (inchargeId) => buses.filter(bus => bus.inchargeId === inchargeId).length;
+  const assignmentsByIncharge = useMemo(() => {
+    const counts = new Map();
+    for (const bus of buses) counts.set(bus.inchargeId, (counts.get(bus.inchargeId) || 0) + 1);
+    return counts;
+  }, [buses]);
 
   const openAssignment = (bus) => {
     setAssignmentBus(bus);
@@ -238,7 +255,7 @@ const BusManagementPage = () => {
           </select>
           <select className="input-field" aria-label="Filter by boarding point" value={pointFilter} onChange={e => setPointFilter(e.target.value)}>
             <option value="">All boarding points</option>
-            {[...new Set(boardingPoints.map(point => point.stationName))].filter(Boolean).sort().map(name => <option key={name} value={name}>{name}</option>)}
+            {stationNames.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
           <button className="btn-secondary" onClick={() => {setSearchText(''); setStatusFilter(''); setBusFilter(''); setPointFilter('');}}>Clear filters</button>
         </div>
@@ -248,11 +265,11 @@ const BusManagementPage = () => {
       {/* Add/Edit Bus Modal */}
       <Modal isOpen={Boolean(routeBus)} onClose={() => setRouteBus(null)} title={`${routeBus?.busNumber || ''} — Route & Fares`}>
         <p className="mb-4">{routeBus?.startingPoint} → {routeBus?.endingPoint}</p>
-        {publishedRoute(routeBus?.busNumber) && <p className="mb-3 text-sm text-gray-600">{publishedRoute(routeBus.busNumber).title}. Pickup times below are as published by the college; confirm operational timings with transport staff.</p>}
+        {selectedRoute && <p className="mb-3 text-sm text-gray-600">{selectedRoute.title}. Pickup times below are as published by the college; confirm operational timings with transport staff.</p>}
         <DataTable searchable={false} data={routeBus ? routeStops(routeBus.id) : []} columns={[
           {key:'orderIndex', label:'Stop', render: row => (row.orderIndex ?? 0) + 1},
           {key:'stationName', label:'Boarding point'},
-          {key:'pickupTime', label:'Published pickup time', render: row => publishedRoute(routeBus?.busNumber)?.stops.find(stop => stop.name === row.stationName)?.time || 'Not published'},
+          {key:'pickupTime', label:'Published pickup time', render: row => publishedTimes.get(row.stationName) || 'Not published'},
           {key:'feeAmount', label:'Annual fare (INR)', render: row => row.feeAmount == null ? 'Not configured' : `₹${Number(row.feeAmount).toLocaleString('en-IN')}`},
           {key:'status', label:'Status', render: row => <StatusBadge status={row.status} />}
         ]} />
@@ -353,7 +370,7 @@ const BusManagementPage = () => {
             <select id="inchargeAssignment" required className="input-field" value={selectedInchargeId} onChange={(event) => setSelectedInchargeId(event.target.value)}>
               <option value="">Select In-Charge</option>
               {incharges.map((incharge) => {
-                const count = assignedBusCount(incharge.id);
+                const count = assignmentsByIncharge.get(incharge.id) || 0;
                 const isCurrent = assignmentBus?.inchargeId === incharge.id;
                 const unavailable = incharge.status !== 'ACTIVE' || (count > 0 && !isCurrent);
                 return <option key={incharge.id} value={incharge.id} disabled={unavailable}>

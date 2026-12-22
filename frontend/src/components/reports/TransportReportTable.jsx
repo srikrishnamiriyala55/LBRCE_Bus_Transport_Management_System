@@ -24,8 +24,15 @@ export default function TransportReportTable({ role }) {
   const { addToast } = useToast();
 
   useEffect(() => {
-    api.get(`/${role}/buses`).then(r => setBuses(r.data || [])).catch(() => {});
-  }, [role]);
+    if (role !== 'admin') return;
+    const controller = new AbortController();
+    api.get('/admin/buses', { signal: controller.signal }).then(r => {
+      if (!controller.signal.aborted) setBuses(r.data || []);
+    }).catch(() => {
+      if (!controller.signal.aborted) addToast('Failed to load buses for the report filter', 'error');
+    });
+    return () => controller.abort();
+  }, [role, addToast]);
 
   useEffect(() => {
     let active = true;
@@ -75,7 +82,15 @@ export default function TransportReportTable({ role }) {
         setTotal(Array.isArray(r.data) ? r.data.length : (r.data?.totalElements ?? list.length));
         setNextPage(r.data?.totalPages > page + 1 ? page + 1 : null);
       })
-      .catch(e => { if (!signal.aborted) addToast(e.response?.data?.message || 'Failed to load report', 'error'); })
+      .catch(e => {
+        if (signal.aborted) return;
+        if (page === 0) {
+          setRows([]);
+          setTotal(0);
+          setNextPage(null);
+        }
+        addToast(e.response?.data?.message || 'Failed to load report', 'error');
+      })
       .finally(() => { if (!signal.aborted) { setLoading(false); setLoadingMore(false); } });
   };
 

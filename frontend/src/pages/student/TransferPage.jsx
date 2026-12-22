@@ -13,14 +13,18 @@ const TransferPage = () => {
   const [boardingPoints, setBoardingPoints] = useState([]);
   const [formData, setFormData] = useState({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
   const [loading, setLoading] = useState(true);
-  const { dashboard: { data: dashboard }, refreshDashboard } = useOutletContext();
+  const [submitting, setSubmitting] = useState(false);
+  const { dashboard: { data: dashboard, loading: dashboardLoading, error: dashboardError }, refreshDashboard } = useOutletContext();
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [cancellingTransfer, setCancellingTransfer] = useState(null);
   const { addToast } = useToast();
+  const usedCount = dashboard?.usedTransfersCount ?? 0;
+  const limitReached = dashboard?.transferLimitReached ?? (usedCount >= 2);
+  const allocated = dashboard?.transportationStatus === 'ALLOCATED';
+  const eligible = dashboard?.canTransfer === true && !limitReached && !dashboard.hasActiveTransfer;
 
   useEffect(() => {
     fetchTransfers();
-    fetchBuses();
   }, []);
 
   const fetchTransfers = async () => {
@@ -34,36 +38,49 @@ const TransferPage = () => {
     }
   };
 
-  const fetchBuses = async () => {
-    try {
-      const res = await api.get('/student/buses');
-      setBuses(res.data);
-    } catch (err) {}
-  };
+  useEffect(() => {
+    if (!eligible) return;
+    const controller = new AbortController();
+    api.get('/student/buses', { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) setBuses(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) addToast('Failed to load available buses', 'error');
+    });
+    return () => controller.abort();
+  }, [eligible, addToast]);
 
-  const handleBusChange = async (e) => {
-    const busId = e.target.value;
-    setFormData({ ...formData, requestedBusId: busId, requestedBoardingPointId: '' });
-    if (busId) {
-      try {
-        const res = await api.get(`/student/buses/${busId}/boarding-points`);
-        setBoardingPoints(res.data);
-      } catch (err) {}
-    } else {
-      setBoardingPoints([]);
-    }
+  useEffect(() => {
+    if (!eligible || !formData.requestedBusId) return;
+    const controller = new AbortController();
+    api.get(`/student/buses/${formData.requestedBusId}/boarding-points`, { signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) setBoardingPoints(data);
+    }).catch(() => {
+      if (!controller.signal.aborted) addToast('Failed to load boarding points for this bus', 'error');
+    });
+    return () => controller.abort();
+  }, [eligible, formData.requestedBusId, addToast]);
+
+  const handleBusChange = (event) => {
+    setBoardingPoints([]);
+    setFormData({ ...formData, requestedBusId: event.target.value, requestedBoardingPointId: '' });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting || !eligible || !formData.reason.trim() ||
+        !boardingPoints.some(point => String(point.id) === formData.requestedBoardingPointId)) return;
+    setSubmitting(true);
     try {
-      await api.post('/student/transfers', formData);
+      await api.post('/student/transfers', { ...formData, reason: formData.reason.trim() });
       addToast('Transfer request submitted', 'success');
       setFormData({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
+      setBoardingPoints([]);
       fetchTransfers();
       refreshDashboard();
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to submit request', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -80,11 +97,6 @@ const TransferPage = () => {
       addToast(err.response?.data?.message || 'Failed to cancel transfer request', 'error');
     }
   };
-
-  const usedCount = dashboard?.usedTransfersCount ?? transfers.filter(t => t.status !== 'CANCELLED').length;
-  const limitReached = dashboard?.transferLimitReached ?? (usedCount >= 2);
-  const allocated = dashboard?.transportationStatus === 'ALLOCATED';
-  const eligible = dashboard?.canTransfer === true && !limitReached;
 
   const columns = [
     { key: 'date', label: 'Date', render: (row) => row.requestedAt ? new Date(row.requestedAt).toLocaleDateString() : '—' },
@@ -114,7 +126,7 @@ const TransferPage = () => {
       key: 'actions',
       label: 'Actions',
       render: (row) => {
-        const canCancel = ['TRANSFER_REQUESTED', 'OLD_INCHARGE_APPROVED'].includes(row.status);
+        const canCancel = row.status === 'TRANSFER_REQUESTED' && dashboard?.academicYear && row.academicYear === dashboard.academicYear;
         if (canCancel) {
           return (
             <button
@@ -153,7 +165,7 @@ const TransferPage = () => {
           </div>
         )}
 
-        {eligible ? (
+        {dashboardLoading ? <p role="status">Loading bus assignment…</p> : dashboardError ? <button className="btn-secondary" type="button" onClick={refreshDashboard}>Retry loading bus assignment</button> : allocated ? (
           <div className="mb-4 rounded bg-blue-50 p-3 text-sm text-blue-900">
             Current Bus: <b>{dashboard.busNumber}</b> · {dashboard.startingPoint || 'N/A'} → {dashboard.endingPoint || 'N/A'} · Boarding Point: {dashboard.boardingPoint || 'N/A'}
           </div>
@@ -161,28 +173,28 @@ const TransferPage = () => {
         {allocated && dashboard?.hasActiveTransfer && <p className="mb-4 text-sm text-amber-700">You already have a transfer request in progress. Wait for a decision or cancel it before creating another.</p>}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <fieldset disabled={!eligible || !!dashboard?.hasActiveTransfer} className="space-y-4 disabled:opacity-60">
+          <fieldset disabled={!eligible || submitting} className="space-y-4 disabled:opacity-60">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">New Bus</label>
-                <select className="input-field" required value={formData.requestedBusId} onChange={handleBusChange}>
+                <label htmlFor="transfer-bus" className="block text-sm font-medium text-gray-700 mb-1">New Bus</label>
+                <select id="transfer-bus" className="input-field" required value={formData.requestedBusId} onChange={handleBusChange}>
                   <option value="">Select Bus</option>
                   {buses.filter(b => b.busNumber !== dashboard?.busNumber).map(b => <option key={b.id} value={b.id}>{b.busNumber} — {b.startingPoint} to {b.endingPoint}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">New Boarding Point</label>
-                <select className="input-field" required value={formData.requestedBoardingPointId} onChange={(e) => setFormData({...formData, requestedBoardingPointId: e.target.value})}>
+                <label htmlFor="transfer-stop" className="block text-sm font-medium text-gray-700 mb-1">New Boarding Point</label>
+                <select id="transfer-stop" disabled={!boardingPoints.length} className="input-field" required value={formData.requestedBoardingPointId} onChange={(e) => setFormData({...formData, requestedBoardingPointId: e.target.value})}>
                   <option value="">Select Point</option>
                   {boardingPoints.map(p => <option key={p.id} value={p.id}>{p.stationName}</option>)}
                 </select>
               </div>
               <div className="md:col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Reason for Transfer</label>
-                <textarea required rows="3" className="input-field" value={formData.reason} onChange={(e) => setFormData({...formData, reason: e.target.value})}></textarea>
+                <label htmlFor="transfer-reason" className="block text-sm font-medium text-gray-700 mb-1">Reason for Transfer</label>
+                <textarea id="transfer-reason" required maxLength={500} rows="3" className="input-field" value={formData.reason} onChange={(e) => setFormData({...formData, reason: e.target.value})}></textarea>
               </div>
             </div>
-            <button type="submit" disabled={!eligible || !!dashboard?.hasActiveTransfer} className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed">Submit Request</button>
+            <button type="submit" disabled={submitting || !formData.requestedBoardingPointId || !formData.reason.trim()} className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed">Submit Request</button>
           </fieldset>
         </form>
       </div>

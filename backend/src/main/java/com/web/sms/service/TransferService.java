@@ -42,6 +42,7 @@ public class TransferService {
   ensureCapacity(requested);
   BoardingPoints point=points.findById(req.getRequestedBoardingPointId()).orElseThrow(()->new ResourceNotFoundException("Requested boarding point not found"));
   if(point.getBus()==null||!point.getBus().getId().equals(requested.getId())) throw new BadRequestException("Requested boarding point does not belong to the requested bus");
+  if(point.getStatus()!=EntityStatus.ACTIVE) throw new BadRequestException("Choose an active boarding point");
   LocalDateTime now=LocalDateTime.now(); TransferRequest t=new TransferRequest();
   t.setStudent(current.getStudent());t.setCurrentBus(current.getBus());t.setCurrentBoardingPoint(current.getBoardingPoint());t.setRequestedBus(requested);t.setRequestedBoardingPoint(point);t.setAcademicYear(year);
   t.setOldIncharge(current.getBus().getIncharge());t.setNewIncharge(requested.getIncharge());t.setReason(req.getReason().trim());t.setStatus(TransferStatus.TRANSFER_REQUESTED);t.setRequestedAt(now);t.setCreatedAt(now);
@@ -61,7 +62,14 @@ public class TransferService {
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse rejectRelease(Long id,Long iid,String actor,String remarks){TransferRequest t=locked(id);stage(t,TransferStatus.TRANSFER_REQUESTED);owner(t.getOldIncharge(),iid,"current bus");TransferStatus old=t.getStatus();t.setStatus(TransferStatus.OLD_INCHARGE_REJECTED);t.setOldInchargeDecisionAt(LocalDateTime.now());t.setOldInchargeRemarks(remarks);finishDecision(t,remarks);notify(t,"Transfer Request Rejected","Your bus transfer request was rejected by your current bus In-Charge.");audit(t,"INCHARGE",actor,old,t.getStatus());return TransferResponse.fromTransfer(t);}
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse rejectAcceptance(Long id,Long iid,String actor,String remarks){TransferRequest t=locked(id);stage(t,TransferStatus.OLD_INCHARGE_APPROVED);owner(t.getNewIncharge(),iid,"requested bus");TransferStatus old=t.getStatus();t.setStatus(TransferStatus.NEW_INCHARGE_REJECTED);t.setNewInchargeDecisionAt(LocalDateTime.now());t.setNewInchargeRemarks(remarks);finishDecision(t,remarks);notify(t,"Transfer Request Rejected","Your requested bus transfer was rejected by the new bus In-Charge. Your existing bus assignment remains unchanged.");audit(t,"INCHARGE",actor,old,t.getStatus());return TransferResponse.fromTransfer(t);}
 
- @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse acceptTransfer(Long id,Long iid,String actor){TransferRequest t=locked(id);if(t.getStatus()==TransferStatus.TRANSFER_COMPLETED)return TransferResponse.fromTransfer(t);stage(t,TransferStatus.OLD_INCHARGE_APPROVED);owner(t.getNewIncharge(),iid,"requested bus");return completeTransfer(t,actor,false);}
+ @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+ public TransferResponse acceptTransfer(Long id, Long inchargeId, String actor) {
+  TransferRequest request = locked(id);
+  owner(request.getNewIncharge(), inchargeId, "requested bus");
+  if (request.getStatus() == TransferStatus.TRANSFER_COMPLETED) return TransferResponse.fromTransfer(request);
+  stage(request, TransferStatus.OLD_INCHARGE_APPROVED);
+  return completeTransfer(request, actor, false);
+ }
 
  @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse approveByAdmin(Long id,String actor){TransferRequest t=locked(id);if(t.getStatus()==TransferStatus.TRANSFER_COMPLETED)return TransferResponse.fromTransfer(t);if(t.getStatus()!=TransferStatus.TRANSFER_REQUESTED&&t.getStatus()!=TransferStatus.OLD_INCHARGE_APPROVED)throw new BadRequestException("Only an active transfer request can be approved directly");return completeTransfer(t,actor,true);}
 

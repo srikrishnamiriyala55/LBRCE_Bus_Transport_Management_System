@@ -56,6 +56,7 @@ export default function AdminApplicationsPage() {
 
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const debounceTimer = useRef(null);
+  useEffect(() => () => clearTimeout(debounceTimer.current), []);
   const requestVersion = useRef(0);
   const [summaryRevision, setSummaryRevision] = useState(0);
 
@@ -119,8 +120,12 @@ export default function AdminApplicationsPage() {
       setNextOffset(Number(response.headers['x-next-offset']) || null);
       setLoading(false);
     } catch (error) {
-      if (signal?.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+      if (signal?.aborted || version !== requestVersion.current || error?.code === 'ERR_CANCELED') {
         return;
+      }
+      if (offset === 0) {
+        setRows([]);
+        setNextOffset(null);
       }
       addToast(error?.response?.data?.message || 'Failed to load applications', 'error');
       if (version === requestVersion.current) setLoading(false);

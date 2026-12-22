@@ -33,6 +33,7 @@ const Login = () => {
   const [signingIn, setSigningIn] = useState(false);
   const loginRequest = useRef(false);
   const loginDeadline = useRef(0);
+  const registrationDeadline = useRef(0);
   const [registration, setRegistration] = useState({
     rollNumber: '', name: '', email: '', phoneNumber: '', branch: '',
     year: '', semester: '', dob: '', gender: '', address: '', bloodGroup: '',
@@ -43,7 +44,7 @@ const Login = () => {
   useEffect(() => {
     if (registrationOtpTimer <= 0 && loginOtpTimer <= 0) return undefined;
     const interval = window.setInterval(() => {
-      setRegistrationOtpTimer((current) => Math.max(0, current - 1));
+      setRegistrationOtpTimer(Math.max(0, Math.ceil((registrationDeadline.current - Date.now()) / 1000)));
       setLoginOtpTimer(Math.max(0, Math.ceil((loginDeadline.current - Date.now()) / 1000)));
     }, 1000);
     return () => window.clearInterval(interval);
@@ -81,7 +82,8 @@ const Login = () => {
 
   const navigateForRole = (user) => {
     // After a 401, axios.js saves the current URL so we can redirect back after login
-    const savedRedirect = sessionStorage.getItem('redirectAfterLogin');
+    const from = state?.from;
+    const savedRedirect = from?.pathname ? from.pathname + (from.search || '') + (from.hash || '') : sessionStorage.getItem('redirectAfterLogin');
     if (savedRedirect) {
       sessionStorage.removeItem('redirectAfterLogin');
       if (savedRedirect.startsWith(`/${user.role?.toLowerCase()}/`)) {
@@ -191,6 +193,7 @@ const Login = () => {
       await api.post('/auth/registration-otp/send', { email: emailToVerify });
       setRegistrationOtp('');
       setRegistrationOtpSent(true);
+      registrationDeadline.current = Date.now() + 300000;
       setRegistrationOtpTimer(300); // 5-minute timer
     } catch (err) {
       setRegistrationOtpError(err.response?.data?.message || 'Unable to send OTP.');
@@ -202,7 +205,7 @@ const Login = () => {
   const verifyRegistrationOtp = async () => {
     if (registrationOtpAction || isLoading || registrationOtp.length !== 6) return;
     setRegistrationOtpError('');
-    if (registrationOtpTimer === 0) {
+    if (Date.now() >= registrationDeadline.current) {
       setRegistrationOtpError('This code has expired. Request a new code with Resend OTP.');
       return;
     }
@@ -213,6 +216,7 @@ const Login = () => {
         otp: registrationOtp
       });
       setRegistrationToken(result.data.verificationToken);
+      registrationDeadline.current = 0;
       setRegistrationOtpTimer(0);
     } catch (err) {
       setRegistrationOtpError(err.response?.data?.message || 'Invalid or expired OTP.');
@@ -225,6 +229,7 @@ const Login = () => {
     const { name, value } = event.target;
     const nextValue = ['phoneNumber', 'parentPhoneNumber'].includes(name) ? normalizePhone(value) : name === 'rollNumber' ? value.toUpperCase() : value;
     if (name === 'email') {
+      registrationDeadline.current = 0;
       setRegistrationOtpError('');
       setRegistrationOtp('');
       setRegistrationOtpSent(false);
@@ -301,14 +306,14 @@ const Login = () => {
     }
   };
 
-  const showSignInLogo = !isRegistering && !loginChallenge && !signingIn;
+  const showFormLogo = isRegistering || (!loginChallenge && !signingIn);
 
   return (
     <div className="auth-page">
       <header className="auth-header">
         <div className="auth-container auth-header-inner">
           <Link to="/" className="auth-brand">
-            {!isRegistering && <img src="/logo.jpg" alt="" width="44" height="44" />}
+            <img src="/logo.jpg" alt="" width="44" height="44" />
             <span><strong>LBRCE</strong><small>College Transport</small></span>
           </Link>
           <Link to="/" className="auth-home"><ArrowLeft size={16} aria-hidden="true" /> Home</Link>
@@ -327,8 +332,8 @@ const Login = () => {
 
         <section className="auth-panel" aria-labelledby="auth-title">
           <div className="auth-panel-inner">
-            <div className={showSignInLogo ? 'auth-heading auth-heading-sign-in' : 'auth-heading'}>
-              {showSignInLogo && <img className="auth-sign-in-logo" src="/logo.jpg" alt="LBRCE college logo" width="96" height="96" />}
+            <div className={showFormLogo ? 'auth-heading auth-heading-centered' : 'auth-heading'}>
+              {showFormLogo && <img className="auth-form-logo" src="/logo.jpg" alt="LBRCE college logo" width="96" height="96" />}
               <h1 id="auth-title">{isRegistering ? 'Create your student account' : loginChallenge ? 'Verify your sign-in' : 'Sign in to your account'}</h1>
               {!loginChallenge && <p>{isRegistering ? 'Have your college ID and a profile photo ready.' : 'Access your LBRCE transport portal.'}</p>}
             </div>

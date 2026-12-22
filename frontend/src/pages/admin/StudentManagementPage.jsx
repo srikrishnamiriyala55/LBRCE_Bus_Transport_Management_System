@@ -29,6 +29,7 @@ export default function StudentManagementPage() {
   // Debounced search: 300ms after last keystroke before hitting the server
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const debounceTimer = useRef(null);
+  useEffect(() => () => clearTimeout(debounceTimer.current), []);
   const requestVersion = useRef(0);
 
   useEffect(() => {
@@ -77,8 +78,13 @@ export default function StudentManagementPage() {
       setNextOffset(Number(r.headers['x-next-offset']) || null);
       setLoading(false);
     } catch (e) {
-      if (signal?.aborted || e.name === 'CanceledError' || e.code === 'ERR_CANCELED') {
+      if (signal?.aborted || version !== requestVersion.current || e.code === 'ERR_CANCELED') {
         return;
+      }
+      if (offset === 0) {
+        setStudents([]);
+        setTotal(0);
+        setNextOffset(null);
       }
       addToast(e.response?.data?.message || 'Failed to load students', 'error');
       if (version === requestVersion.current) setLoading(false);

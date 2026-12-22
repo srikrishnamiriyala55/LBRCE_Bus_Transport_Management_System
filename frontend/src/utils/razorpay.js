@@ -1,22 +1,29 @@
-export const loadRazorpayCheckout = () => new Promise((resolve, reject) => {
-  if (window.Razorpay) {
-    resolve();
-    return;
-  }
-  const existing = document.querySelector('script[data-razorpay-checkout]');
-  if (existing) {
-    existing.addEventListener('load', resolve, { once: true });
-    existing.addEventListener('error', () => reject(new Error('Unable to load secure payment checkout')), { once: true });
-    return;
-  }
-  const script = document.createElement('script');
-  script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-  script.async = true;
-  script.dataset.razorpayCheckout = 'true';
-  script.onload = resolve;
-  script.onerror = () => reject(new Error('Unable to load secure payment checkout'));
-  document.body.appendChild(script);
-});
+let checkoutLoading;
+
+export function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  if (checkoutLoading) return checkoutLoading;
+  checkoutLoading = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const finish = (loaded) => {
+      clearTimeout(timeout);
+      script.onload = script.onerror = null;
+      if (loaded && window.Razorpay) {
+        resolve();
+      } else {
+        script.remove();
+        reject(new Error('Unable to load secure payment checkout. Please try again.'));
+      }
+    };
+    const timeout = window.setTimeout(() => finish(false), 30000);
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => finish(true);
+    script.onerror = () => finish(false);
+    document.body.appendChild(script);
+  }).finally(() => { checkoutLoading = undefined; });
+  return checkoutLoading;
+}
 
 export const apiMessage = (error, fallback) => error?.response?.data?.message || error?.message || fallback;
 

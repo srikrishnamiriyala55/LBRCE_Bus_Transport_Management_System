@@ -8,7 +8,7 @@ import { useToast } from '../../components/common/Toast';
 import { formatINR } from '../../utils/currency';
 import Modal from '../../components/common/Modal';
 import { CreditCard } from 'lucide-react';
-import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, loadRazorpayCheckout, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 
 const FeeManagementPage = () => {
   const [fees, setFees] = useState([]);
@@ -129,6 +129,7 @@ const FeeManagementPage = () => {
     }
     setOnlineProcessing(true);
     try {
+      await loadRazorpayCheckout();
       const { data: order } = await api.post('/admin/payments/order', { feeId: onlineFee.id, amount });
       await openRazorpayCheckout({
         order,

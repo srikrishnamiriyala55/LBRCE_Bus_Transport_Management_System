@@ -29,19 +29,17 @@ export default function AdminDataPage({ type }) {
   const [refreshKey, setRefreshKey] = useState(0), [lastUpdated, setLastUpdated] = useState(null);
   const [approvingTransfer, setApprovingTransfer] = useState(null);
   const [reconcilingOrder, setReconcilingOrder] = useState(null);
-  const [transferSummary, setTransferSummary] = useState({ total: 0, accepted: 0, rejected: 0 });
   const [inlineSearch, setInlineSearch] = useState('');
   const [paymentFilters, setPaymentFilters] = useState({ fromDate: '', toDate: '', status: '', mode: '' });
   const [exportingPayments, setExportingPayments] = useState(false);
   const [academicYears, setAcademicYears] = useState([]), [academicYearId, setAcademicYearId] = useState('');
   const [yearsLoaded, setYearsLoaded] = useState(false);
   // Initialize transfer status filter from URL search param (e.g. navigating from dashboard)
-  const [transferStatusFilter, setTransferStatusFilter] = useState(() =>
-    type === 'transfers' ? (searchParams.get('status') || '') : ''
-  );
+  const transferStatusFilter = type === 'transfers' ? searchParams.get('status') || '' : '';
   const { addToast } = useToast();
 
   useEffect(() => {
+    if (type === 'notifications') return;
     let active = true;
     api.get('/admin/academic-years').then((response) => {
       if (!active) return;
@@ -56,7 +54,7 @@ export default function AdminDataPage({ type }) {
       setYearsLoaded(true);
     });
     return () => { active = false; };
-  }, [addToast]);
+  }, [type, addToast]);
 
   useEffect(() => {
     const requiresYears = ['passes', 'transfers', 'payments'].includes(type);
@@ -94,17 +92,6 @@ export default function AdminDataPage({ type }) {
     return () => controller.abort();
   }, [type, appliedSearch, refreshKey, academicYearId, yearsLoaded, paymentFilters, branch, studyYear, addToast]);
 
-  useEffect(() => {
-    setSearch('');
-    setBranch('');
-    setStudyYear('');
-    setAppliedSearch('');
-    setInlineSearch('');
-    setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' });
-    // When type changes, re-read status from URL (in case we navigated from dashboard)
-    setTransferStatusFilter(type === 'transfers' ? (searchParams.get('status') || '') : '');
-  }, [type]);
-  useEffect(() => { if (type === 'transfers') api.get('/admin/transfers/summary').then((response) => setTransferSummary(response.data || {})).catch(() => {}); }, [type, refreshKey]);
   // Auto-refresh on tab focus is intentionally removed: for 6000+ users it causes
   // excessive DB load every time a user switches browser tabs.
   // Use the manual Refresh button instead.
@@ -146,7 +133,7 @@ export default function AdminDataPage({ type }) {
     finally { setApprovingTransfer(null); }
   };
   const exportPayments = async (format) => {
-    if (!filteredRows.length || exportingPayments) return;
+    if (loading || !filteredRows.length || exportingPayments) return;
     setExportingPayments(true);
     try {
       if (format === 'pdf') await downloadPaymentsPdf(filteredRows, paymentFilters);
@@ -238,7 +225,17 @@ export default function AdminDataPage({ type }) {
     passes: [{ key: 'studentName', label: 'Student' }, { key: 'rollNumber', label: 'Roll Number' }, { key: 'passNumber', label: 'Pass ID' }, { key: 'busNumber', label: 'Bus' }, { key: 'boardingPoint', label: 'Boarding Point' }, { key: 'validUntil', label: 'Valid Until' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'actions', label: 'Action', render: (r) => <button type="button" className="text-sm font-medium text-blue-700 hover:underline" onClick={() => viewPass(r)}>View</button> }],
     notifications: [{ key: 'title', label: 'Title' }, { key: 'recipientRollNumber', label: 'Recipient' }, { key: 'message', label: 'Message' }, { key: 'createdAt', label: 'Date', render: (r) => r.createdAt ? new Date(r.createdAt).toLocaleString() : '—' }]
   };
-  const transferCounts = transferSummary;
+  const transferCounts = useMemo(() => {
+    const counts = { total: 0, accepted: 0, rejected: 0 };
+    if (type === 'transfers') {
+      for (const row of filteredRows) {
+        counts.total++;
+        if (row.status === 'TRANSFER_COMPLETED') counts.accepted++;
+        if (row.status === 'OLD_INCHARGE_REJECTED' || row.status === 'NEW_INCHARGE_REJECTED') counts.rejected++;
+      }
+    }
+    return counts;
+  }, [type, filteredRows]);
   return (
     <>
       <div className="card">
@@ -259,7 +256,7 @@ export default function AdminDataPage({ type }) {
         {type === 'transfers' && (
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <SearchField className="sm:col-span-2" placeholder="Search by student, roll number, bus or reason…" value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search transfers" />
-            <select className="input-field" value={transferStatusFilter} onChange={(e) => { setTransferStatusFilter(e.target.value); if (e.target.value) setSearchParams({ status: e.target.value }); else setSearchParams({}); }} aria-label="Filter by transfer status">
+            <select className="input-field" value={transferStatusFilter} onChange={(e) => setSearchParams(e.target.value ? { status: e.target.value } : {})} aria-label="Filter by transfer status">
               <option value="">All Statuses</option>
               <option value="TRANSFER_REQUESTED">Transfer Requested</option>
               <option value="OLD_INCHARGE_APPROVED">Old Incharge Approved</option>
@@ -295,8 +292,8 @@ export default function AdminDataPage({ type }) {
               <SearchField className="flex-1" placeholder="Search by student, roll number, transaction ID, mode or status…" value={inlineSearch} onChange={(e) => setInlineSearch(e.target.value)} aria-label="Search payments" />
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-secondary" onClick={() => { setInlineSearch(''); setPaymentFilters({ fromDate: '', toDate: '', status: '', mode: '' }); }}>Clear filters</button>
-                <button type="button" className="btn-secondary inline-flex items-center gap-2" disabled={!filteredRows.length || exportingPayments} onClick={() => exportPayments('csv')}><FileSpreadsheet size={16}/> Download Excel</button>
-                <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={!filteredRows.length || exportingPayments} onClick={() => exportPayments('pdf')}><Download size={16}/> Download PDF</button>
+                <button type="button" className="btn-secondary inline-flex items-center gap-2" disabled={loading || !filteredRows.length || exportingPayments} onClick={() => exportPayments('csv')}><FileSpreadsheet size={16}/> Download CSV</button>
+                <button type="button" className="btn-primary inline-flex items-center gap-2" disabled={loading || !filteredRows.length || exportingPayments} onClick={() => exportPayments('pdf')}><Download size={16}/> Download PDF</button>
               </div>
             </div>
           </div>

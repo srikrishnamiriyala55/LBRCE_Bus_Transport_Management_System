@@ -9,7 +9,7 @@ import PassViewerModal from '../../components/passes/PassViewerModal';
 import Modal from '../../components/common/Modal';
 import { useToast } from '../../components/common/Toast';
 import { formatINR } from '../../utils/currency';
-import { apiMessage, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
+import { apiMessage, loadRazorpayCheckout, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 import { downloadPaymentsCsv, downloadPaymentsPdf } from '../../utils/paymentRecordsExport';
 
 const localToday = () => {
@@ -82,7 +82,14 @@ export default function InchargeDataPage({ type }) {
 
   const load = () => setRevision(value => value + 1);
 
-  const markRead = async row => { if (!row.read) { await api.put(`/incharge/notifications/${row.id}/read`); load(); } };
+  const markRead = async row => {
+    try {
+      await api.put(`/incharge/notifications/${row.id}/read`);
+      setData(list => list.map(item => item.id === row.id ? { ...item, read: true } : item));
+    } catch (error) {
+      addToast(apiMessage(error, 'Could not mark notification as read'), 'error');
+    }
+  };
   const closePass = () => setSelectedPass(null);
   const viewPass = async row => {
     try {
@@ -109,6 +116,7 @@ export default function InchargeDataPage({ type }) {
     }
     setOnlineProcessing(true);
     try {
+      await loadRazorpayCheckout();
       const { data: order } = await api.post('/incharge/payments/order', { feeId: onlineFee.id, amount });
       await openRazorpayCheckout({
         order,
@@ -126,19 +134,29 @@ export default function InchargeDataPage({ type }) {
     } catch (error) { addToast(apiMessage(error, 'Unable to start secure payment checkout'), 'error'); setOnlineProcessing(false); }
   };
 
-  const fees = useMemo(() => data.filter(fee => {
-    const text = [fee.studentName, fee.rollNumber, fee.academicYear, fee.totalAmount, fee.paidAmount, fee.remainingAmount, fee.status].join(' ').toLowerCase();
-    return (!filters.search || text.includes(filters.search.trim().toLowerCase()))
-      && (!filters.payment || paymentState(fee) === filters.payment) && (!filters.passEligible || String(Boolean(fee.passEligible)) === filters.passEligible);
-  }), [data, filters]);
-  const filteredPasses = useMemo(() => { const term = passSearch.trim().toLowerCase(); return data.filter(row => (!term || [row.studentName, row.rollNumber, row.passNumber, row.busNumber, row.boardingPoint, row.status].filter(Boolean).join(' ').toLowerCase().includes(term))); }, [data, passSearch]);
+  const fees = useMemo(() => {
+    if (type !== 'fees') return [];
+    const term = filters.search.trim().toLowerCase();
+    if (!term && !filters.payment && !filters.passEligible) return data;
+    return data.filter(fee =>
+      (!filters.payment || paymentState(fee) === filters.payment)
+      && (!filters.passEligible || String(Boolean(fee.passEligible)) === filters.passEligible)
+      && (!term || [fee.studentName, fee.rollNumber, fee.academicYear, fee.totalAmount, fee.paidAmount, fee.remainingAmount, fee.status].join(' ').toLowerCase().includes(term)));
+  }, [type, data, filters]);
+  const filteredPasses = useMemo(() => {
+    if (type !== 'passes') return [];
+    const term = passSearch.trim().toLowerCase();
+    return term ? data.filter(row => [row.studentName, row.rollNumber, row.passNumber, row.busNumber, row.boardingPoint, row.status].join(' ').toLowerCase().includes(term)) : data;
+  }, [type, data, passSearch]);
   const filteredPayments = useMemo(() => {
+    if (type !== 'payments') return [];
     const term = passSearch.trim().toLowerCase();
     const from = paymentFilters.fromDate ? new Date(`${paymentFilters.fromDate}T00:00:00`) : null;
     const to = paymentFilters.toDate ? new Date(`${paymentFilters.toDate}T23:59:59.999`) : null;
+    if (!term && !from && !to && !paymentFilters.status && !paymentFilters.mode) return data;
     return data.filter(row => {
-      const paidDate = row.paidAt || row.createdAt ? new Date(row.paidAt || row.createdAt) : null;
-      const searchable = [row.studentName, row.rollNumber, row.email, row.phoneNumber, row.branch, row.year,
+      const paidDate = (from || to) && new Date(row.paidAt || row.createdAt);
+      const searchable = term && [row.studentName, row.rollNumber, row.email, row.phoneNumber, row.branch, row.year,
         row.semester, row.academicYear, row.orderId, row.transactionId, row.gatewayName, row.amount,
         row.totalFee, row.paidTillNow, row.pendingAmount, row.status].filter(value => value !== null && value !== undefined).join(' ').toLowerCase();
       return (!term || searchable.includes(term))
@@ -147,8 +165,12 @@ export default function InchargeDataPage({ type }) {
         && (!paymentFilters.status || row.status === paymentFilters.status)
         && (!paymentFilters.mode || row.gatewayName === paymentFilters.mode);
     });
-  }, [data, passSearch, paymentFilters]);
-  const feeCounts = useMemo(() => fees.reduce((counts, fee) => ({ ...counts, [paymentState(fee)]: counts[paymentState(fee)] + 1 }), { PAID: 0, PARTIALLY_PAID: 0, PENDING: 0 }), [fees]);
+  }, [type, data, passSearch, paymentFilters]);
+  const feeCounts = useMemo(() => {
+    const counts = { PAID: 0, PARTIALLY_PAID: 0, PENDING: 0 };
+    for (const fee of fees) counts[paymentState(fee)]++;
+    return counts;
+  }, [fees]);
 
   const configs = {
     fees: [
@@ -233,7 +255,7 @@ export default function InchargeDataPage({ type }) {
           <select className="input-field" aria-label="Payment mode" value={paymentFilters.mode} onChange={event => setPaymentFilters(current => ({ ...current, mode: event.target.value }))}><option value="">All modes</option><option value="RAZORPAY">Razorpay</option><option value="ADMIN_MANUAL">Admin Manual</option></select>
           <button type="button" className="btn-secondary" onClick={() => { setPassSearch(''); setAcademicYearId(''); setBranch(''); setStudyYear(''); setPaymentFilters(initialPaymentFilters); }}>Clear filters</button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-600">Showing {loading ? '…' : filteredPayments.length} payment transaction{filteredPayments.length === 1 ? '' : 's'} for your assigned bus</p><div className="flex gap-2"><button type="button" className="btn-secondary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={() => downloadPaymentsCsv(filteredPayments)}><FileSpreadsheet size={17}/>Download Excel</button><button type="button" className="btn-primary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={async () => { setExportingPayments(true); try { await downloadPaymentsPdf(filteredPayments, paymentFilters); } finally { setExportingPayments(false); } }}><Download size={17}/>{exportingPayments ? 'Preparing…' : 'Download PDF'}</button></div></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-gray-600">Showing {loading ? '…' : filteredPayments.length} payment transaction{filteredPayments.length === 1 ? '' : 's'} for your assigned bus</p><div className="flex gap-2"><button type="button" className="btn-secondary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={() => downloadPaymentsCsv(filteredPayments)}><FileSpreadsheet size={17}/>Download CSV</button><button type="button" className="btn-primary flex items-center gap-2" disabled={loading || exportingPayments || !filteredPayments.length} onClick={async () => { setExportingPayments(true); try { await downloadPaymentsPdf(filteredPayments, paymentFilters); } finally { setExportingPayments(false); } }}><Download size={17}/>{exportingPayments ? 'Preparing…' : 'Download PDF'}</button></div></div>
       </div>}
       <DataTable columns={configs[type]} data={displayedData} loading={loading} searchable={false}/>
     </div>

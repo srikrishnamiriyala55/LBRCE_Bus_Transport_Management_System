@@ -100,10 +100,10 @@ function App() {
           <Route path="fees" element={<FeeManagementPage />} />
           <Route path="academic-years" element={<AcademicYearPage />} />
           <Route path="audit-logs" element={<AuditLogsPage />} />
-          <Route path="transfers" element={<AdminDataPage type="transfers" />} />
-          <Route path="payments" element={<AdminDataPage type="payments" />} />
-          <Route path="passes" element={<AdminDataPage type="passes" />} />
-          <Route path="notifications" element={<AdminDataPage type="notifications" />} />
+          <Route path="transfers" element={<AdminDataPage key="transfers" type="transfers" />} />
+          <Route path="payments" element={<AdminDataPage key="payments" type="payments" />} />
+          <Route path="passes" element={<AdminDataPage key="passes" type="passes" />} />
+          <Route path="notifications" element={<AdminDataPage key="notifications" type="notifications" />} />
           <Route path="reports" element={<AdminReportsPage />} />
           <Route path="profile" element={<AdminProfilePage />} />
           <Route path="" element={<Navigate to="/admin/dashboard" replace />} />

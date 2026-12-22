@@ -151,3 +151,37 @@ test('student records append on the same page and searches start from the first 
   await expect(page.getByText('Last Student', { exact: true })).toBeVisible();
   await expect(page.getByText('First Student', { exact: true })).toHaveCount(0);
 });
+
+test('transfer counts reflect the selected year and status', async ({ page }) => {
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [
+    { id: 2, yearName: '2026-27', active: true }, { id: 1, yearName: '2025-26' },
+  ] }));
+  await page.route('**/api/admin/transfers?*', route => {
+    const year = new URL(route.request().url()).searchParams.get('academicYearId');
+    return route.fulfill({ json: year === '2' ? [{ id: 1, status: 'TRANSFER_COMPLETED' }] :
+      [{ id: 2, status: 'TRANSFER_COMPLETED' }, { id: 3, status: 'OLD_INCHARGE_REJECTED' }] });
+  });
+  await page.goto('/admin/transfers');
+  await expect(page.getByText('Total: 1 · Accepted: 1 · Rejected: 0')).toBeVisible();
+  await page.getByLabel('Filter by academic year').selectOption('1');
+  await expect(page.getByText('Total: 2 · Accepted: 1 · Rejected: 1')).toBeVisible();
+  await page.getByLabel('Filter by transfer status').selectOption('OLD_INCHARGE_REJECTED');
+  await expect(page.getByText('Total: 1 · Accepted: 0 · Rejected: 1')).toBeVisible();
+});
+
+test('payment CSV keeps spreadsheet-like student names as text and exports rupee amounts', async ({ page }) => {
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [{ id: 2, yearName: '2026-27', active: true }] }));
+  await page.route('**/api/admin/payments?*', route => route.fulfill({ json: [
+    { id: 3, studentName: '+Example, "Student"', status: 'SUCCESS', amount: 150, paidTillNow: 150, pendingAmount: 50, totalFee: 200 },
+  ] }));
+  await page.goto('/admin/payments');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  const receipt = await pending;
+  expect(receipt.suggestedFilename()).toMatch(/\.csv$/);
+  const chunks = [];
+  for await (const chunk of await receipt.createReadStream()) chunks.push(chunk);
+  const csv = Buffer.concat(chunks).toString('utf8');
+  expect(csv).toContain('"\t+Example, ""Student"""');
+  expect(csv).toContain('"200","150","50"');
+});
