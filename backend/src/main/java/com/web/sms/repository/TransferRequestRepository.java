@@ -40,6 +40,7 @@ public interface TransferRequestRepository extends JpaRepository<TransferRequest
     Page<TransferRequest> findByCurrentBusIdAndStatus(Long busId, TransferStatus status, Pageable pageable);
     Page<TransferRequest> findByRequestedBusIdAndStatus(Long busId, TransferStatus status, Pageable pageable);
     long countByStatus(TransferStatus status);
+    long countByStatusIn(List<TransferStatus> statuses);
     long countByCurrentBusIdAndStatusIn(Long busId, List<TransferStatus> statuses);
     long countByRequestedBusIdAndStatusIn(Long busId, List<TransferStatus> statuses);
     @org.springframework.data.jpa.repository.Modifying

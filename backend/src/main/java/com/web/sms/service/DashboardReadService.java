@@ -35,7 +35,7 @@ public class DashboardReadService {
         for(String state:List.of("PENDING","APPROVED","REJECTED"))q.put(state.toLowerCase(Locale.ROOT)+"Applications",count("bus_application","status='"+state+"' and "+inYear));
         q.put("totalExpectedFees",sum("total_amount",inYear));q.put("totalFeeCollection",sum("paid_amount",inYear));q.put("passEligibleStudents",count("fee","pass_eligible=true and "+inYear));
         q.put("transferRequested",count("transfer_request","status='TRANSFER_REQUESTED' and "+inYear));q.put("waitingNewIncharge",count("transfer_request","status='OLD_INCHARGE_APPROVED' and "+inYear));
-        q.put("completedTransfers",count("transfer_request","status='TRANSFER_COMPLETED' and "+inYear));q.put("rejectedTransfers",count("transfer_request","status in ('OLD_INCHARGE_REJECTED','NEW_INCHARGE_REJECTED') and "+inYear));
+        q.put("completedTransfers",count("transfer_request","status='TRANSFER_COMPLETED' and "+inYear));q.put("rejectedTransfers",count("transfer_request","status in ('OLD_INCHARGE_REJECTED','NEW_INCHARGE_REJECTED','ADMIN_REJECTED') and "+inYear));
         q.put("renewalPending","""
           (select count(distinct old.student_id) from current_year y
            join transport_allocation old on old.academic_year_id<>y.id

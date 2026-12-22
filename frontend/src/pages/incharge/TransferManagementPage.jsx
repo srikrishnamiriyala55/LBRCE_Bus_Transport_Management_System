@@ -193,6 +193,7 @@ const TransferManagementPage = () => {
           <option value="OLD_INCHARGE_REJECTED">Old Incharge Rejected</option>
           <option value="NEW_INCHARGE_APPROVED">New Incharge Approved</option>
           <option value="NEW_INCHARGE_REJECTED">New Incharge Rejected</option>
+            <option value="ADMIN_REJECTED">Rejected by Admin</option>
           <option value="TRANSFER_COMPLETED">Completed</option>
           <option value="CANCELLED">Cancelled</option>
         </select>

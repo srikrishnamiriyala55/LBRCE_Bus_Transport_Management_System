@@ -42,7 +42,7 @@ Web application for managing LBRCE student and faculty transportation, student b
 ### Student
 
 - Register with complete personal, academic, parent/contact and photo details
-- Verify email by OTP during registration when `OTP_ENABLED=true`; OTPs expire after five minutes
+- Verify the registration email with a code within five minutes, then submit the form within 30 minutes of verification
 - View a read-only profile, including the registered photo
 - View active buses and boarding points
 - Submit a new or renewal bus application for each academic year; the application contains only bus and boarding-point choices

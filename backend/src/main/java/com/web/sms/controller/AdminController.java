@@ -36,6 +36,7 @@ import com.web.sms.dto.request.CreateBusRequest;
 import com.web.sms.dto.request.CreateInchargeRequest;
 import com.web.sms.dto.request.CreateStudentRequest;
 import com.web.sms.dto.request.ReorderBoardingPointsRequest;
+import com.web.sms.dto.request.RejectTransferRequest;
 import com.web.sms.dto.request.StatusUpdateRequest;
 import com.web.sms.dto.request.TransportReportFilter;
 import com.web.sms.dto.request.UpdateApplicationRequest;
@@ -485,8 +486,21 @@ public class AdminController {
         if(status!=null&&!status.isBlank()){try{TransferStatus.valueOf(status.trim().toUpperCase(java.util.Locale.ROOT));}catch(IllegalArgumentException e){throw new BadRequestException("Invalid transfer status");}}
         return reads.transfers(academicYearId,null,null,status==null||status.isBlank()?null:status.trim().toUpperCase(java.util.Locale.ROOT),branch,studyYear);
     }
-    @GetMapping("/transfers/summary") public Map<String, Long> transferSummary(){Map<String,Long> summary=new LinkedHashMap<>();summary.put("total",transferRepo.count());summary.put("accepted",transferRepo.countByStatus(TransferStatus.TRANSFER_COMPLETED));summary.put("rejected",transferRepo.countByStatus(TransferStatus.OLD_INCHARGE_REJECTED)+transferRepo.countByStatus(TransferStatus.NEW_INCHARGE_REJECTED));return summary;}
+    @GetMapping("/transfers/summary")
+    public Map<String, Long> transferSummary() {
+        return Map.of(
+                "total", transferRepo.count(),
+                "accepted", transferRepo.countByStatus(TransferStatus.TRANSFER_COMPLETED),
+                "rejected", transferRepo.countByStatusIn(List.of(
+                        TransferStatus.OLD_INCHARGE_REJECTED, TransferStatus.NEW_INCHARGE_REJECTED,
+                        TransferStatus.ADMIN_REJECTED)));
+    }
     @PostMapping("/transfers/{id}/approve") public TransferResponse approveTransfer(@PathVariable Long id){return transferService.approveByAdmin(id,getCurrentUser().getUsername());}
+
+    @PostMapping("/transfers/{id}/reject")
+    public TransferResponse rejectTransfer(@PathVariable Long id, @Valid @RequestBody RejectTransferRequest request) {
+        return transferService.rejectByAdmin(id, getCurrentUser().getUsername(), request.remarks().strip());
+    }
 
     @PostMapping("/payments/{orderId}/reconcile")
     public PaymentResponse reconcilePayment(@PathVariable String orderId) {

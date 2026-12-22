@@ -5,6 +5,7 @@ import com.web.sms.dto.request.StudentRegistrationRequest;
 import com.web.sms.dto.request.OtpRequest;
 import com.web.sms.dto.request.LoginOtpVerificationRequest;
 import com.web.sms.dto.response.LoginResponse;
+import com.web.sms.dto.response.RegistrationVerificationResponse;
 import com.web.sms.dto.response.StudentProfileResponse;
 import com.web.sms.service.AuthService;
 import com.web.sms.service.LoginAttemptService;
@@ -50,7 +51,10 @@ public class AuthController {
     }
 
     @PostMapping("/registration-otp/send") public Map<String, Boolean> sendRegistrationOtp(@Valid @RequestBody OtpRequest request) { authService.sendRegistrationOtp(request.getEmail()); return Map.of("success", true); }
-    @PostMapping("/registration-otp/verify") public Map<String, String> verifyRegistrationOtp(@Valid @RequestBody OtpRequest request) { return Map.of("verificationToken", authService.verifyRegistrationOtp(request.getEmail(), request.getOtp())); }
+    @PostMapping("/registration-otp/verify")
+    public RegistrationVerificationResponse verifyRegistrationOtp(@Valid @RequestBody OtpRequest request) {
+        return authService.verifyRegistrationOtp(request.getEmail(), request.getOtp());
+    }
     @PostMapping("/login/verify-otp") public ResponseEntity<LoginResponse> verifyLoginOtp(@Valid @RequestBody LoginOtpVerificationRequest request) { return ResponseEntity.ok(authService.verifyLoginOtp(request.getChallengeToken(), request.getOtp())); }
     @PostMapping("/login/resend-otp") public Map<String, Object> resendLoginOtp(@RequestBody Map<String, String> request) { return Map.of("success",true,"challengeToken",authService.resendLoginOtp(request.get("challengeToken"))); }
 

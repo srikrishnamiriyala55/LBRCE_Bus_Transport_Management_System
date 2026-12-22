@@ -71,7 +71,34 @@ public class TransferService {
   return completeTransfer(request, actor, false);
  }
 
- @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse approveByAdmin(Long id,String actor){TransferRequest t=locked(id);if(t.getStatus()==TransferStatus.TRANSFER_COMPLETED)return TransferResponse.fromTransfer(t);if(t.getStatus()!=TransferStatus.TRANSFER_REQUESTED&&t.getStatus()!=TransferStatus.OLD_INCHARGE_APPROVED)throw new BadRequestException("Only an active transfer request can be approved directly");return completeTransfer(t,actor,true);}
+ @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED) public TransferResponse approveByAdmin(Long id,String actor){TransferRequest t=locked(id);if(t.getStatus()==TransferStatus.TRANSFER_COMPLETED)return TransferResponse.fromTransfer(t);if(!awaitingDecision(t.getStatus()))throw new BadRequestException("Only an active transfer request can be approved directly");return completeTransfer(t,actor,true);}
+
+ @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+ public TransferResponse rejectByAdmin(Long id, String actor, String remarks) {
+  TransferRequest request = locked(id);
+  TransferStatus previousStatus = request.getStatus();
+  if (previousStatus == TransferStatus.ADMIN_REJECTED) return TransferResponse.fromTransfer(request);
+  if (!awaitingDecision(previousStatus)) {
+   throw new BadRequestException("Only a pending transfer can be rejected");
+  }
+
+  // An in-charge's release approval advances the request. The allocation only moves when the transfer completes.
+  request.setStatus(TransferStatus.ADMIN_REJECTED);
+  finishDecision(request, remarks);
+  audit(request, "ADMIN", actor, previousStatus, request.getStatus());
+  notify(request, "Transfer Request Rejected",
+          "The transport administrator rejected your transfer request. Keep using your current bus. Reason: " + remarks);
+  if (previousStatus == TransferStatus.OLD_INCHARGE_APPROVED && request.getNewIncharge() != null) {
+   notifications.createNotification(request.getNewIncharge().getTeacherId(), "Transfer Request Closed",
+           "The transport administrator rejected the pending transfer for " + request.getStudent().getRollNumber()
+                   + ". No acceptance decision is needed.", "TRANSFER");
+  }
+  return TransferResponse.fromTransfer(request);
+ }
+
+ private boolean awaitingDecision(TransferStatus status) {
+  return status == TransferStatus.TRANSFER_REQUESTED || status == TransferStatus.OLD_INCHARGE_APPROVED;
+ }
 
  private TransferResponse completeTransfer(TransferRequest t,String actor,boolean adminApproval){
   TransferStatus startingStatus=t.getStatus();

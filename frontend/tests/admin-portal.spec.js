@@ -169,6 +169,53 @@ test('transfer counts reflect the selected year and status', async ({ page }) =>
   await expect(page.getByText('Total: 1 · Accepted: 0 · Rejected: 1')).toBeVisible();
 });
 
+test('admin can reject a pending transfer even when the requested bus is full', async ({ page }) => {
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [
+    { id: 2, yearName: '2026-27', active: true }, { id: 1, yearName: '2025-26' },
+  ] }));
+  const pending = {
+    id: 12, studentName: 'Test Student', studentRollNumber: 'STU012',
+    currentBusNumber: 'S1', requestedBusNumber: 'S2', requestedAvailableSeats: 0,
+    academicYearId: 2, academicYear: '2026-27', status: 'OLD_INCHARGE_APPROVED',
+  };
+  await page.route('**/api/admin/transfers?*', route => {
+    const year = new URL(route.request().url()).searchParams.get('academicYearId');
+    return route.fulfill({ json: year === '2' ? [pending, {
+      ...pending, id: 13, studentRollNumber: 'STU013', status: 'TRANSFER_COMPLETED',
+    }] : [{ ...pending, academicYearId: 1, academicYear: '2025-26' }] });
+  });
+  let attempts = 0;
+  await page.route('**/api/admin/transfers/12/reject', route => {
+    attempts++;
+    expect(route.request().postDataJSON()).toEqual({ remarks: 'Route change unavailable' });
+    return route.fulfill({ json: { id: 12, status: 'ADMIN_REJECTED', remarks: 'Route change unavailable' } });
+  });
+
+  await page.goto('/admin/transfers');
+  const pendingRow = page.getByRole('row', { name: /STU012/ });
+  await expect(pendingRow.getByRole('button', { name: 'No Vacancy' })).toBeDisabled();
+  await expect(page.getByRole('row', { name: /STU013/ }).getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await pendingRow.getByRole('button', { name: 'Reject', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reject Transfer' });
+  const submit = dialog.getByRole('button', { name: 'Reject Transfer' });
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  expect(attempts).toBe(0);
+  await pendingRow.getByRole('button', { name: 'Reject', exact: true }).click();
+  await dialog.getByLabel('Rejection reason *').fill('  Route change unavailable  ');
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  await expect(pendingRow).toContainText('ADMIN REJECTED');
+  await expect(pendingRow).toContainText('Route change unavailable');
+  await expect(pendingRow.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  await expect(page.getByText('Total: 2 · Accepted: 1 · Rejected: 1')).toBeVisible();
+  expect(attempts).toBe(1);
+
+  await page.getByLabel('Filter by academic year').selectOption('1');
+  await expect(pendingRow).toContainText('2025-26');
+  await expect(pendingRow.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+});
+
 test('payment CSV keeps spreadsheet-like student names as text and exports rupee amounts', async ({ page }) => {
   await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [{ id: 2, yearName: '2026-27', active: true }] }));
   await page.route('**/api/admin/payments?*', route => route.fulfill({ json: [

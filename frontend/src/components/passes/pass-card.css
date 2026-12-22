@@ -1,0 +1,194 @@
+.pass-card {
+  --pass-blue: #1e3a8a;
+  --pass-outline: #bfdbfe;
+  --pass-rule: #dce4ee;
+  --pass-panel: #f8fafc;
+  --pass-muted: #536680;
+  border: 2px solid var(--pass-outline);
+  background: #fff;
+  color: #0f172a;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.pass-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--pass-blue);
+  color: #fff;
+}
+
+.pass-logo {
+  flex: none;
+  width: 3.75rem;
+  height: 3.75rem;
+  object-fit: contain;
+  background: #fff;
+}
+
+.pass-college-name {
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pass-subtitle {
+  margin-top: 3px;
+  color: #bfdbfe;
+  font-size: .8125rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pass-top-section {
+  display: grid;
+  grid-template-columns: minmax(0, 28fr) minmax(0, 42fr) minmax(88px, 30fr);
+  align-items: start;
+  gap: 12px;
+  padding: 16px 14px 22px;
+}
+
+.pass-photo-wrap {
+  display: grid;
+  place-items: center;
+  width: min(100%, 9.5rem);
+  aspect-ratio: 1;
+}
+
+.pass-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pass-photo-placeholder {
+  padding: 4px;
+  color: var(--pass-muted);
+  font-size: .75rem;
+  text-align: center;
+}
+
+.pass-id-info {
+  min-width: 0;
+  padding-top: 7px;
+}
+
+.pass-pass-number {
+  color: var(--pass-blue);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+}
+
+.pass-status {
+  margin-top: 16px;
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pass-status-active { color: #15803d; }
+.pass-status-inactive { color: #b91c1c; }
+
+.pass-qr {
+  display: grid;
+  justify-items: center;
+  color: var(--pass-muted);
+  font-size: .6875rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.pass-qr svg {
+  display: block;
+  width: min(100%, 7.75rem);
+  height: auto;
+}
+
+.pass-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 8px 8px;
+  border: 1px solid var(--pass-rule);
+  background: var(--pass-rule);
+}
+
+.pass-detail-item {
+  padding: 8px 10px 6px;
+  background: var(--pass-panel);
+}
+
+.pass-detail-label {
+  color: var(--pass-muted);
+  font-size: .6875rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.pass-detail-value {
+  margin: 2px 0 0;
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pass-footer {
+  border-top: 2px solid var(--pass-outline);
+  padding: 10px 12px;
+  background: var(--pass-panel);
+  color: var(--pass-muted);
+  font-size: .6875rem;
+  line-height: 1.3;
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .pass-header { padding: 8px; }
+  .pass-logo { width: 2.625rem; height: 2.625rem; }
+  .pass-college-name { font-size: .8125rem; }
+  .pass-subtitle { font-size: .6875rem; }
+  .pass-top-section { gap: 8px; padding: 10px 8px 14px; }
+  .pass-id-info { padding-top: 3px; }
+  .pass-pass-number { font-size: .9375rem; }
+  .pass-status { margin-top: 8px; font-size: .75rem; }
+  .pass-detail-item { padding-inline: 7px; }
+  .pass-detail-value { font-size: .8125rem; }
+}
+
+@media print {
+  #root:has(.student-pass-page) > :not(:has(.student-pass-page)),
+  #root:has(.student-pass-page) :is(nav, aside, .no-print) {
+    display: none !important;
+  }
+
+  #root > :has(.student-pass-page) {
+    min-height: 0;
+    background: #fff;
+  }
+
+  #root main:has(.student-pass-page) {
+    overflow: visible;
+    padding: 0;
+  }
+
+  .student-pass-page .pass-card {
+    max-width: 540px;
+    margin: 0 auto;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .student-pass-page .pass-header { padding: 8px 10px; }
+  .student-pass-page .pass-logo { width: 3rem; height: 3rem; }
+  .student-pass-page .pass-college-name { font-size: .875rem; }
+  .student-pass-page .pass-subtitle { font-size: .6875rem; }
+  .student-pass-page .pass-pass-number { font-size: 1rem; }
+  .student-pass-page .pass-detail-item { padding: 7px 9px 5px; }
+}

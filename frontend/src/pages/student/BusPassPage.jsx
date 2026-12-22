@@ -69,7 +69,7 @@ const BusPassPage = () => {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="student-pass-page max-w-2xl mx-auto space-y-6">
       <div className="no-print grid grid-cols-2 sm:flex sm:justify-end gap-3 mb-4">
         <button
           id="btn-download-pass"

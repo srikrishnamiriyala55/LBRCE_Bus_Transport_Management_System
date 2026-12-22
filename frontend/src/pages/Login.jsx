@@ -8,6 +8,7 @@ import { DEPARTMENTS, PASSWORD_HELP, PASSWORD_PATTERN, normalizePhone, semesters
 import './auth-page.css';
 
 const registrationSuccess = 'Account created. You can sign in and apply for a bus. Your documents will be reviewed with your application.';
+const registrationVerificationExpired = 'Email verification expired. Request a new OTP to continue.';
 
 const Login = () => {
   const { pathname, state } = useLocation();
@@ -23,7 +24,7 @@ const Login = () => {
   const [collegeId, setCollegeId] = useState(null);
   const [registrationOtp, setRegistrationOtp] = useState('');
   const [registrationOtpSent, setRegistrationOtpSent] = useState(false);
-  const [registrationOtpTimer, setRegistrationOtpTimer] = useState(0);
+  const [registrationSecondsRemaining, setRegistrationSecondsRemaining] = useState(0);
   const [registrationOtpAction, setRegistrationOtpAction] = useState('');
   const [registrationOtpError, setRegistrationOtpError] = useState('');
   const [registrationToken, setRegistrationToken] = useState('');
@@ -34,21 +35,33 @@ const Login = () => {
   const loginRequest = useRef(false);
   const loginDeadline = useRef(0);
   const registrationDeadline = useRef(0);
+  const registrationEmailInput = useRef(null);
   const [registration, setRegistration] = useState({
     rollNumber: '', name: '', email: '', phoneNumber: '', branch: '',
     year: '', semester: '', dob: '', gender: '', address: '', bloodGroup: '',
     parentName: '', parentPhoneNumber: '', password: '', confirmPassword: ''
   });
 
-  // Keep both OTP countdowns moving while their challenge is active.
+  const registrationCountdownActive = registrationSecondsRemaining > 0;
+  const loginCountdownActive = loginOtpTimer > 0;
+  const registrationVerified = Boolean(registrationToken) && registrationCountdownActive;
+  const verificationExpired = Boolean(registrationToken) && !registrationCountdownActive;
+  const emailVerificationMessage = registrationOtpError || (verificationExpired ? registrationVerificationExpired : '');
+
+  // Registration counts down first to code expiry and then to form submission expiry.
   useEffect(() => {
-    if (registrationOtpTimer <= 0 && loginOtpTimer <= 0) return undefined;
-    const interval = window.setInterval(() => {
-      setRegistrationOtpTimer(Math.max(0, Math.ceil((registrationDeadline.current - Date.now()) / 1000)));
+    if (!registrationCountdownActive && !loginCountdownActive) return;
+    const updateCountdowns = () => {
+      setRegistrationSecondsRemaining(Math.max(0, Math.ceil((registrationDeadline.current - Date.now()) / 1000)));
       setLoginOtpTimer(Math.max(0, Math.ceil((loginDeadline.current - Date.now()) / 1000)));
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [registrationOtpTimer > 0, loginOtpTimer > 0]);
+    };
+    const interval = window.setInterval(updateCountdowns, 1000);
+    document.addEventListener('visibilitychange', updateCountdowns);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', updateCountdowns);
+    };
+  }, [registrationCountdownActive, loginCountdownActive]);
 
   const formatTimer = (seconds) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -168,6 +181,20 @@ const Login = () => {
     setLoginOtpTimer(seconds);
   };
 
+  const startRegistrationCountdown = (seconds) => {
+    registrationDeadline.current = Date.now() + seconds * 1000;
+    setRegistrationSecondsRemaining(seconds);
+  };
+
+  const resetRegistrationVerification = (message = '') => {
+    registrationDeadline.current = 0;
+    setRegistrationSecondsRemaining(0);
+    setRegistrationToken('');
+    setRegistrationOtp('');
+    setRegistrationOtpSent(false);
+    setRegistrationOtpError(message);
+  };
+
   const sendRegistrationOtp = async () => {
     if (registrationOtpAction || isLoading) return;
     setRegistrationOtpError('');
@@ -181,6 +208,7 @@ const Login = () => {
       setRegistrationOtpError('Enter a valid email address.');
       return;
     }
+    if (verificationExpired) resetRegistrationVerification();
     setRegistrationOtpAction('sending');
     try {
       const availability = await api.get('/auth/register/student/email-exists', {
@@ -193,8 +221,7 @@ const Login = () => {
       await api.post('/auth/registration-otp/send', { email: emailToVerify });
       setRegistrationOtp('');
       setRegistrationOtpSent(true);
-      registrationDeadline.current = Date.now() + 300000;
-      setRegistrationOtpTimer(300); // 5-minute timer
+      startRegistrationCountdown(300);
     } catch (err) {
       setRegistrationOtpError(err.response?.data?.message || 'Unable to send OTP.');
     } finally {
@@ -215,9 +242,9 @@ const Login = () => {
         email: registration.email.trim().toLowerCase(),
         otp: registrationOtp
       });
-      setRegistrationToken(result.data.verificationToken);
-      registrationDeadline.current = 0;
-      setRegistrationOtpTimer(0);
+      const { verificationToken, expiresInSeconds = 300 } = result.data;
+      setRegistrationToken(verificationToken);
+      startRegistrationCountdown(expiresInSeconds);
     } catch (err) {
       setRegistrationOtpError(err.response?.data?.message || 'Invalid or expired OTP.');
     } finally {
@@ -228,14 +255,7 @@ const Login = () => {
   const updateRegistration = (event) => {
     const { name, value } = event.target;
     const nextValue = ['phoneNumber', 'parentPhoneNumber'].includes(name) ? normalizePhone(value) : name === 'rollNumber' ? value.toUpperCase() : value;
-    if (name === 'email') {
-      registrationDeadline.current = 0;
-      setRegistrationOtpError('');
-      setRegistrationOtp('');
-      setRegistrationOtpSent(false);
-      setRegistrationToken('');
-      setRegistrationOtpTimer(0);
-    }
+    if (name === 'email') resetRegistrationVerification();
     if (name === 'dob' && value) {
       const age = calculateAge(value);
       if (age < 17) {
@@ -254,13 +274,19 @@ const Login = () => {
 
   const handleRegistration = async (event) => {
     event.preventDefault();
+    if (isLoading || registrationOtpAction) return;
     setError('');
     setSuccess('');
     if (registration.password !== registration.confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
-    if (!registrationToken || !photo || !collegeId) {
+    if (registrationToken && Date.now() >= registrationDeadline.current) {
+      resetRegistrationVerification(registrationVerificationExpired);
+      registrationEmailInput.current?.focus();
+      return;
+    }
+    if (!registrationVerified || !photo || !collegeId) {
       setError('Verify your email and upload your profile photo and college ID.');
       return;
     }
@@ -300,7 +326,14 @@ const Login = () => {
       const studentId = registration.rollNumber.trim().toUpperCase();
       navigate('/login', { replace: true, state: { registeredRollNumber: studentId } });
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to create the account. Please try again.');
+      const failure = err.response?.data;
+      if (failure?.code === 'REGISTRATION_VERIFICATION_REQUIRED' ||
+          failure?.message === 'Email verification expired. Request a new OTP.') {
+        resetRegistrationVerification(failure.message);
+        registrationEmailInput.current?.focus();
+      } else {
+        setError(failure?.message || 'Unable to create the account. Please try again.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -415,6 +448,7 @@ const Login = () => {
               <div className="auth-verification-row">
                 <input
                   id="registerEmail"
+                  ref={registrationEmailInput}
                   type="email"
                   name="email"
                   value={registration.email}
@@ -424,16 +458,16 @@ const Login = () => {
                   placeholder="student@lbrce.ac.in"
                   maxLength="120"
                   required
-                  readOnly={Boolean(registrationOtpAction || registrationToken)}
-                  aria-describedby={!registrationOtpSent && registrationOtpError ? 'registrationOtpError' : undefined}
+                  readOnly={Boolean(registrationOtpAction || isLoading)}
+                  aria-describedby={emailVerificationMessage ? 'registrationOtpError' : registrationVerified ? 'registrationVerified' : undefined}
                 />
-                {!registrationOtpSent && <button
+                {(!registrationOtpSent || verificationExpired) && <button
                   type="button"
                   onClick={sendRegistrationOtp}
                   disabled={isLoading || Boolean(registrationOtpAction)}
                   className="btn-primary auth-verify-button"
                 >
-                  {registrationOtpAction === 'sending' ? 'Sending code…' : 'Verify email'}
+                  {registrationOtpAction === 'sending' ? 'Sending code…' : verificationExpired ? 'Send new OTP' : 'Verify email'}
                 </button>}
               </div>
               {!registrationToken && registrationOtpSent && (
@@ -463,15 +497,15 @@ const Login = () => {
                     <button
                       type="button"
                       onClick={verifyRegistrationOtp}
-                      disabled={isLoading || Boolean(registrationOtpAction) || registrationOtp.length !== 6 || registrationOtpTimer === 0}
+                      disabled={isLoading || Boolean(registrationOtpAction) || registrationOtp.length !== 6 || !registrationCountdownActive}
                       className="btn-primary auth-verify-button"
                     >
                       {registrationOtpAction === 'verifying' ? 'Verifying…' : 'Verify OTP'}
                     </button>
                   </div>
                   <div className="auth-otp-actions">
-                    {registrationOtpTimer > 0 ? (
-                      <p className="auth-otp-expiry">Expires in <span className="font-mono">{formatTimer(registrationOtpTimer)}</span></p>
+                    {registrationCountdownActive ? (
+                      <p className="auth-otp-expiry">Expires in <span className="font-mono">{formatTimer(registrationSecondsRemaining)}</span></p>
                     ) : (
                       <p className="auth-otp-expiry is-expired">Code expired</p>
                     )}
@@ -486,8 +520,11 @@ const Login = () => {
                   </div>
                 </div>
               )}
-              {registrationOtpError && <p id="registrationOtpError" role="alert" className="mt-2 text-sm text-red-700">{registrationOtpError}</p>}
-              {registrationToken && <p role="status" className="auth-email-verified"><CheckCircle2 size={17} aria-hidden="true" /> Email verified</p>}
+              {emailVerificationMessage && <p id="registrationOtpError" role="alert" className="mt-2 text-sm text-red-700">{emailVerificationMessage}</p>}
+              {registrationVerified && <>
+                <p id="registrationVerified" role="status" className="auth-email-verified"><CheckCircle2 size={17} aria-hidden="true" /> Email verified</p>
+                <p className="mt-1 text-sm text-gray-600">Submit within <span className="font-mono">{formatTimer(registrationSecondsRemaining)}</span>.</p>
+              </>}
             </div>
             <div><label htmlFor="registerPhone" className="block text-sm font-medium text-gray-700 mb-1">Phone Number *</label><input id="registerPhone" type="tel" inputMode="numeric" name="phoneNumber" value={registration.phoneNumber} onChange={updateRegistration} className="input-field" placeholder="Exactly 10 digits" pattern="[0-9]{10}" minLength="10" maxLength="10" required /></div>
             <div>
@@ -554,8 +591,8 @@ const Login = () => {
             <label className="mt-3 flex items-center gap-2 text-sm text-gray-600"><input type="checkbox" checked={showPassword} onChange={() => setShowPassword(value => !value)} /> Show passwords</label>
           </fieldset>
           <div className="auth-form-actions">
-            <p className="text-sm text-gray-600">Verify your email and upload both documents to create your account.</p>
-            <button type="submit" disabled={isLoading || !registrationToken || !photo || !collegeId || Boolean(registrationOtpAction)} className="auth-submit w-full btn-primary flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <><Loader2 className="animate-spin" size={20} aria-hidden="true" /> Creating account…</> : <><UserPlus size={18} aria-hidden="true" /> Create Account</>}</button>
+            {!registrationVerified && <p className="text-sm text-gray-600"><a href="#registerEmail" className="auth-text-link">Verify your email</a> to create your account.</p>}
+            <button type="submit" disabled={isLoading || !registrationVerified || !photo || !collegeId || Boolean(registrationOtpAction)} className="auth-submit w-full btn-primary flex justify-center items-center gap-2 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <><Loader2 className="animate-spin" size={20} aria-hidden="true" /> Creating account…</> : <><UserPlus size={18} aria-hidden="true" /> Create Account</>}</button>
             <p className="auth-switch">Already registered? <Link to="/login" className="auth-text-link">Back to sign in</Link></p>
           </div>
         </form>}

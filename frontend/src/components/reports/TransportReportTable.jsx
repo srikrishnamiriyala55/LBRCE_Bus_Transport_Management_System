@@ -263,7 +263,7 @@ export default function TransportReportTable({ role }) {
           <label className="block text-xs font-medium text-gray-600">Transfer Status</label>
           <select className="input-field" value={filters.transferStatus} onChange={e => set('transferStatus', e.target.value)}>
             <option value="">All transfers</option>
-            {['TRANSFER_REQUESTED', 'OLD_INCHARGE_APPROVED', 'OLD_INCHARGE_REJECTED', 'NEW_INCHARGE_APPROVED', 'NEW_INCHARGE_REJECTED', 'TRANSFER_COMPLETED', 'CANCELLED'].map(v => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>)}
+            {['TRANSFER_REQUESTED', 'OLD_INCHARGE_APPROVED', 'OLD_INCHARGE_REJECTED', 'NEW_INCHARGE_APPROVED', 'NEW_INCHARGE_REJECTED', 'ADMIN_REJECTED', 'TRANSFER_COMPLETED', 'CANCELLED'].map(v => <option key={v} value={v}>{v.replaceAll('_', ' ')}</option>)}
           </select>
         </div>
 

@@ -10,6 +10,9 @@ import com.web.sms.security.JwtTokenProvider;
 import com.web.sms.security.UserPrincipal;
 import com.web.sms.enums.Role;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import java.time.Duration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -23,6 +26,9 @@ public class AuthService {
     private ProfilePhotoService photos;
     // Allows a resend shortly after the five-minute code expires. The challenge itself cannot authenticate.
     private static final long LOGIN_CHALLENGE_LIFETIME_MS = 10 * 60 * 1000L;
+    private static final String REGISTRATION_VERIFICATION_PURPOSE = "REGISTRATION_OTP";
+    private static final String REGISTRATION_VERIFICATION_REQUIRED = "REGISTRATION_VERIFICATION_REQUIRED";
+    private static final Duration REGISTRATION_VERIFICATION_LIFETIME = Duration.ofMinutes(30);
     @org.springframework.beans.factory.annotation.Autowired
     private com.web.sms.security.CustomUserDetailsService identities;
     private final AuthenticationManager authenticationManager;
@@ -103,9 +109,12 @@ public class AuthService {
         }
         otpService.send(normalized, OtpService.REGISTRATION);
     }
-    public String verifyRegistrationOtp(String email, String otp) {
-        String normalized = email.trim().toLowerCase(); otpService.verify(normalized, OtpService.REGISTRATION, otp);
-        return tokenProvider.generateVerificationToken(normalized, "REGISTRATION_OTP", java.util.Map.of("email", normalized), 5 * 60 * 1000);
+    public RegistrationVerificationResponse verifyRegistrationOtp(String email, String otp) {
+        String normalized = email.trim().toLowerCase();
+        otpService.verify(normalized, OtpService.REGISTRATION, otp);
+        String token = tokenProvider.generateVerificationToken(normalized, REGISTRATION_VERIFICATION_PURPOSE,
+                java.util.Map.of("email", normalized), REGISTRATION_VERIFICATION_LIFETIME.toMillis());
+        return new RegistrationVerificationResponse(token, REGISTRATION_VERIFICATION_LIFETIME.toSeconds());
     }
 
     @Transactional
@@ -113,8 +122,17 @@ public class AuthService {
             org.springframework.web.multipart.MultipartFile photo, org.springframework.web.multipart.MultipartFile collegeId) {
         String studentId = request.getRollNumber().trim().toUpperCase();
         String email = request.getEmail().trim().toLowerCase();
-        try { if (!email.equals(tokenProvider.getVerifiedClaims(request.getEmailVerificationToken(), "REGISTRATION_OTP").get("email", String.class))) throw new BadRequestException("Verify the email address used for registration"); }
-        catch (BadRequestException e) { throw e; } catch (Exception e) { throw new BadRequestException("Email verification expired. Request a new OTP."); }
+        Claims verification;
+        try {
+            verification = tokenProvider.getVerifiedClaims(request.getEmailVerificationToken(), REGISTRATION_VERIFICATION_PURPOSE);
+        } catch (ExpiredJwtException ex) {
+            throw new BadRequestException("Email verification expired. Request a new OTP to continue.", REGISTRATION_VERIFICATION_REQUIRED);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new BadRequestException("Email verification is no longer valid. Request a new OTP to continue.", REGISTRATION_VERIFICATION_REQUIRED);
+        }
+        if (!email.equals(verification.get("email", String.class))) {
+            throw new BadRequestException("Verify the email address used for registration.", REGISTRATION_VERIFICATION_REQUIRED);
+        }
         validateNewStudent(studentId, email);
         validateAcademicProgress(request.getBranch(), request.getYear(), request.getSemester());
         if (request.getDob() != null) {

@@ -292,6 +292,87 @@ class TransportScaleIntegrationTest {
         }
     }
 
+    @Test void adminRejectionClosesAReleasedTransferWithoutMovingTheStudent() throws Exception {
+        var role = com.web.sms.enums.Role.ADMIN;
+        String admin = tokens.generateToken(new com.web.sms.security.UserPrincipal(
+                1L, "auditadmin", "", role, "Audit Admin", "ACTIVE"));
+        String student = tokens.generateToken(new com.web.sms.security.UserPrincipal(
+                8000L, "AUD08000", "", com.web.sms.enums.Role.STUDENT, "Audit Student", "ACTIVE"));
+        String teacher = tokens.generateToken(new com.web.sms.security.UserPrincipal(
+                159L, "AUDT159", "", com.web.sms.enums.Role.INCHARGE, "Teacher", "ACTIVE"));
+        long lastNotification = jdbc.queryForObject("select coalesce(max(id), 0) from notification", Long.class);
+        long id = insert("""
+                insert into transfer_request (student_id, academic_year_id, current_bus_id, current_boarding_point_id,
+                    requested_bus_id, requested_boarding_point_id, old_incharge_id, new_incharge_id,
+                    status, old_incharge_decision_at, requested_at, created_at, updated_at)
+                values (8000, 2, 160, 160, 159, 159, 160, 159, 'OLD_INCHARGE_APPROVED', now(), now(), now(), now())
+                """);
+        long completedId = insert("""
+                insert into transfer_request (student_id, academic_year_id, current_bus_id, current_boarding_point_id,
+                    requested_bus_id, requested_boarding_point_id, status, completed_at, requested_at, created_at, updated_at)
+                values (7999, 2, 160, 160, 159, 159, 'TRANSFER_COMPLETED', now(), now(), now(), now())
+                """);
+        long secondRequestId = 0;
+        try {
+            String allocationSql = "select id, bus_id, boarding_point_id, status from transport_allocation where student_id=8000 and academic_year_id=2";
+            String feeSql = "select id, allocation_id, total_amount, paid_amount, status from fee where student_id=8000 and academic_year_id=2";
+            String passSql = "select id, allocation_id, status, revoked_at from bus_pass where student_id=8000 and academic_year_id=2";
+            String vacancySql = "select id, available_seats from bus where id in (159, 160) order by id";
+            var allocationsBefore = jdbc.queryForList(allocationSql);
+            var feesBefore = jdbc.queryForList(feeSql);
+            var passesBefore = jdbc.queryForList(passSql);
+            var vacancyBefore = jdbc.queryForList(vacancySql);
+            assertFalse(passesBefore.isEmpty());
+            long rejectedBefore = mapper.readTree(get("/api/admin/transfers/summary", admin).body()).path("rejected").asLong();
+            String path = "/api/admin/transfers/" + id + "/reject";
+            var body = Map.of("remarks", "  The requested trip is unavailable.  ");
+            assertEquals(403, post(path, body, student).statusCode());
+            assertEquals(403, post(path, body, teacher).statusCode());
+            assertEquals(400, post(path, Map.of("remarks", " "), admin).statusCode());
+            assertEquals(400, post(path, Map.of("remarks", "x".repeat(501)), admin).statusCode());
+            assertEquals(400, post("/api/admin/transfers/" + completedId + "/reject", body, admin).statusCode());
+            assertEquals("TRANSFER_COMPLETED", jdbc.queryForObject("select status from transfer_request where id=?", String.class, completedId));
+
+            var result = post(path, body, admin);
+            assertEquals(200, result.statusCode(), result.body());
+            var decision = mapper.readTree(result.body());
+            assertEquals("ADMIN_REJECTED", decision.path("status").asText());
+            assertEquals("The requested trip is unavailable.", decision.path("remarks").asText());
+            assertTrue(decision.hasNonNull("oldInchargeDecisionAt"));
+            assertTrue(decision.hasNonNull("processedAt"));
+            assertFalse(decision.hasNonNull("completedAt"));
+            assertEquals(200, post(path, body, admin).statusCode());
+            assertEquals(400, post("/api/admin/transfers/" + id + "/approve", Map.of(), admin).statusCode());
+            assertEquals(400, post("/api/incharge/transfers/" + id + "/accept", Map.of(), teacher).statusCode());
+            assertEquals(allocationsBefore, jdbc.queryForList(allocationSql));
+            assertEquals(feesBefore, jdbc.queryForList(feeSql));
+            assertEquals(passesBefore, jdbc.queryForList(passSql));
+            assertEquals(vacancyBefore, jdbc.queryForList(vacancySql));
+            assertEquals(1, jdbc.queryForObject(
+                    "select count(*) from audit_log where entity_type='TRANSFER_REQUEST' and entity_id=? and action='ADMIN_REJECTED'",
+                    Integer.class, Long.toString(id)));
+            assertEquals(1, jdbc.queryForObject("""
+                    select count(*) from notification where id>? and recipient_roll_number='AUD08000'
+                        and title='Transfer Request Rejected' and message like '%The requested trip is unavailable.%'
+                    """, Integer.class, lastNotification));
+            assertEquals(rejectedBefore + 1, mapper.readTree(get("/api/admin/transfers/summary", admin).body()).path("rejected").asLong());
+            var filtered = mapper.readTree(get("/api/admin/transfers?academicYearId=2&status=ADMIN_REJECTED", admin).body());
+            assertTrue(filtered.valueStream().anyMatch(row -> row.path("id").asLong() == id));
+            var studentDashboard = studentDashboards.dashboard(8000L).getData();
+            assertEquals(false, studentDashboard.get("hasActiveTransfer"));
+            assertEquals(true, studentDashboard.get("canTransfer"));
+            var resubmitted = post("/api/student/transfers",
+                    Map.of("reason", "Change my boarding point", "requestedBusId", 159, "requestedBoardingPointId", 159), student);
+            assertEquals(200, resubmitted.statusCode(), resubmitted.body());
+            secondRequestId = mapper.readTree(resubmitted.body()).path("id").asLong();
+        } finally {
+            jdbc.update("delete from audit_log where entity_type='TRANSFER_REQUEST' and entity_id in (?, ?)",
+                    Long.toString(id), Long.toString(secondRequestId));
+            jdbc.update("delete from notification where id>? and recipient_roll_number in ('AUD08000', 'AUDT159') and type='TRANSFER'", lastNotification);
+            jdbc.update("delete from transfer_request where id in (?, ?, ?)", id, completedId, secondRequestId);
+        }
+    }
+
     @Test void inchargeAcademicFiltersUseHistoricalRecordsWithinTheirBus() throws Exception {
         String teacher = tokens.generateToken(new com.web.sms.security.UserPrincipal(
                 160L, "AUDT160", "", com.web.sms.enums.Role.INCHARGE, "Teacher", "ACTIVE"));
@@ -459,7 +540,12 @@ class TransportScaleIntegrationTest {
             assertEquals(200, post("/api/auth/registration-otp/send", Map.of("email", email)).statusCode());
             var verified = post("/api/auth/registration-otp/verify", Map.of("email", email, "otp", deliveredOtp.get()));
             assertEquals(200, verified.statusCode());
-            assertTrue(mapper.readTree(verified.body()).hasNonNull("verificationToken"));
+            var emailVerification = mapper.readTree(verified.body());
+            String emailToken = emailVerification.path("verificationToken").asText();
+            assertEquals(1800, emailVerification.path("expiresInSeconds").asInt());
+            var claims = tokens.getVerifiedClaims(emailToken, "REGISTRATION_OTP");
+            long tokenLifetime = java.time.Duration.between(claims.getIssuedAt().toInstant(), claims.getExpiration().toInstant()).toSeconds();
+            assertTrue(tokenLifetime >= 1800 && tokenLifetime <= 1801);
             assertEquals(400, post("/api/auth/registration-otp/verify", Map.of("email", email, "otp", deliveredOtp.get())).statusCode());
             Map<String, Object> form = Map.ofEntries(
                     Map.entry("rollNumber", studentId), Map.entry("name", "Synthetic registration"),
@@ -468,7 +554,18 @@ class TransportScaleIntegrationTest {
                     Map.entry("branch", "CSE"), Map.entry("year", 1), Map.entry("semester", 1),
                     Map.entry("dob", "2004-01-01"), Map.entry("gender", "OTHER"), Map.entry("bloodGroup", "O+"),
                     Map.entry("address", "Test address"), Map.entry("password", "TestLogin@1"),
-                    Map.entry("emailVerificationToken", mapper.readTree(verified.body()).path("verificationToken").asText()));
+                    Map.entry("emailVerificationToken", emailToken));
+            Map<String, Object> expiredForm = new HashMap<>(form);
+            expiredForm.put("emailVerificationToken",
+                    tokens.generateVerificationToken(email, "REGISTRATION_OTP", Map.of("email", email), -5000));
+            var expired = registerStudent(expiredForm, true);
+            assertEquals(400, expired.statusCode());
+            assertEquals("REGISTRATION_VERIFICATION_REQUIRED", mapper.readTree(expired.body()).path("code").asText());
+            Map<String, Object> wrongEmailForm = new HashMap<>(form);
+            wrongEmailForm.put("email", "different-" + email);
+            var wrongEmail = registerStudent(wrongEmailForm, true);
+            assertEquals(400, wrongEmail.statusCode());
+            assertEquals("REGISTRATION_VERIFICATION_REQUIRED", mapper.readTree(wrongEmail.body()).path("code").asText());
             var missingCard = registerStudent(form, false);
             assertEquals(400, missingCard.statusCode());
             assertTrue(missingCard.body().contains("College ID card"));
@@ -537,9 +634,16 @@ class TransportScaleIntegrationTest {
         }
     }
     private java.net.http.HttpResponse<String> post(String path,Object body)throws Exception{
+        return post(path, body, null);
+    }
+    private java.net.http.HttpResponse<String> post(String path, Object body, String token) throws Exception {
         try(var client=java.net.http.HttpClient.newHttpClient()){
-            var request=java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:"+port+path)).header("Content-Type","application/json").POST(java.net.http.HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body))).timeout(java.time.Duration.ofSeconds(30)).build();
-            return client.send(request,java.net.http.HttpResponse.BodyHandlers.ofString());
+            var request=java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:"+port+path))
+                    .header("Content-Type","application/json")
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                    .timeout(java.time.Duration.ofSeconds(30));
+            if (token != null) request.header("Authorization", "Bearer " + token);
+            return client.send(request.build(),java.net.http.HttpResponse.BodyHandlers.ofString());
         }
     }
     private long insert(String sql){
