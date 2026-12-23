@@ -32,6 +32,8 @@ public class StudentController {
     private TransportReadService reads;
     @org.springframework.beans.factory.annotation.Autowired
     private ProfilePhotoService photos;
+    @org.springframework.beans.factory.annotation.Autowired
+    private PaymentReceiptPdfService receipts;
 
     private final StudentService studentService;
     private final BusService busService;
@@ -147,6 +149,15 @@ public class StudentController {
     @GetMapping("/payments")
     public List<PaymentResponse> getPaymentHistory(@RequestParam(required = false) Long academicYearId) {
         return reads.payments(academicYearId,null,getCurrentUser().getId(),null,null,null,null,null);
+    }
+
+    @GetMapping("/payments/{paymentId}/receipt")
+    public ResponseEntity<byte[]> downloadPaymentReceipt(@PathVariable Long paymentId) {
+        byte[] pdf = receipts.download(getCurrentUser().getId(), paymentId);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=fee-receipt-BTMS-" + paymentId + ".pdf")
+                .body(pdf);
     }
 
     @GetMapping("/pass")

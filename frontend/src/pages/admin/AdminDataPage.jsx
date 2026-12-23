@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
-import Modal from '../../components/common/Modal';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import StatusBadge from '../../components/common/StatusBadge';
 import { apiMessage, notifyPaymentOutcome } from '../../utils/razorpay';
 import PassViewerModal from '../../components/passes/PassViewerModal';
@@ -31,8 +31,6 @@ export default function AdminDataPage({ type }) {
   const [approvingTransfer, setApprovingTransfer] = useState(null);
   const [transferToReject, setTransferToReject] = useState(null);
   const [rejectionRemarks, setRejectionRemarks] = useState('');
-  const [rejectionError, setRejectionError] = useState('');
-  const [rejectingTransfer, setRejectingTransfer] = useState(false);
   const [reconcilingOrder, setReconcilingOrder] = useState(null);
   const [inlineSearch, setInlineSearch] = useState('');
   const [paymentFilters, setPaymentFilters] = useState({ fromDate: '', toDate: '', status: '', mode: '' });
@@ -43,7 +41,7 @@ export default function AdminDataPage({ type }) {
   const transferStatusFilter = type === 'transfers' ? searchParams.get('status') || '' : '';
   const { addToast } = useToast();
   const activeYearId = academicYears.find(year => year.active)?.id;
-  const transferDecisionPending = approvingTransfer !== null || rejectingTransfer;
+  const transferDecisionPending = approvingTransfer !== null || Boolean(transferToReject);
 
   useEffect(() => {
     if (type === 'notifications') return;
@@ -143,28 +141,19 @@ export default function AdminDataPage({ type }) {
 
   const openTransferRejection = (row) => {
     setRejectionRemarks('');
-    setRejectionError('');
     setTransferToReject(row);
   };
 
-  const rejectTransfer = async (event) => {
-    event.preventDefault();
-    if (!transferToReject || transferDecisionPending || !rejectionRemarks.trim()) return;
-    setRejectingTransfer(true);
-    setRejectionError('');
-    try {
-      const { data } = await api.post(`/admin/transfers/${transferToReject.id}/reject`, { remarks: rejectionRemarks.trim() });
-      setRows(current => current.map(row => row.id === data.id ? {
-        ...row, status: data.status, remarks: data.remarks, processedAt: data.processedAt,
-      } : row));
-      setLastUpdated(new Date());
-      setTransferToReject(null);
-      addToast('Transfer rejected. The student stays on their current bus.', 'success');
-    } catch (error) {
-      setRejectionError(apiMessage(error, 'Unable to reject the transfer'));
-    } finally {
-      setRejectingTransfer(false);
-    }
+  const rejectTransfer = async (confirmation) => {
+    const { data } = await api.post(`/admin/transfers/${transferToReject.id}/reject`, {
+      remarks: rejectionRemarks.trim(), confirmation,
+    });
+    setRows(current => current.map(row => row.id === data.id ? {
+      ...row, status: data.status, remarks: data.remarks, processedAt: data.processedAt,
+    } : row));
+    setLastUpdated(new Date());
+    setTransferToReject(null);
+    addToast('Transfer rejected. The student stays on their current bus.', 'success');
   };
 
   const exportPayments = async (format) => {
@@ -368,10 +357,12 @@ export default function AdminDataPage({ type }) {
 
         <DataTable columns={configs[type]} data={type === 'passes' ? rows : filteredRows} loading={loading} searchable={false} />
       </div>
-      <Modal isOpen={Boolean(transferToReject)} title="Reject Transfer" size="sm"
-        onClose={rejectingTransfer ? undefined : () => setTransferToReject(null)}>
-        {transferToReject && (
-          <form onSubmit={rejectTransfer} className="space-y-4">
+      {transferToReject && <ConfirmDialog isOpen title="Reject Transfer"
+        confirmText="Reject Transfer" onConfirm={rejectTransfer} onCancel={() => setTransferToReject(null)}
+        confirmationPhrase={transferToReject.studentRollNumber ? `Reject ${transferToReject.studentRollNumber}` : ''}
+        confirmDisabled={!rejectionRemarks.trim()}
+        message={
+          <div className="space-y-4">
             <p className="text-sm text-gray-700">
               Reject the transfer for <strong>{transferToReject.studentRollNumber}</strong> from{' '}
               <strong>{transferToReject.currentBusNumber}</strong> to <strong>{transferToReject.requestedBusNumber}</strong>?
@@ -382,19 +373,10 @@ export default function AdminDataPage({ type }) {
               <p className="mb-2 text-xs text-gray-600">The student will receive this reason in a notification.</p>
               <textarea id="transfer-rejection-reason" className="input-field" rows={3} maxLength={500}
                 value={rejectionRemarks} onChange={event => setRejectionRemarks(event.target.value)}
-                required autoFocus disabled={rejectingTransfer} />
+                required />
             </div>
-            {rejectionError && <p role="alert" className="text-sm text-red-700">{rejectionError}</p>}
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn-secondary" disabled={rejectingTransfer}
-                onClick={() => setTransferToReject(null)}>Cancel</button>
-              <button type="submit" className="btn-danger disabled:opacity-50" disabled={rejectingTransfer || !rejectionRemarks.trim()}>
-                {rejectingTransfer ? 'Rejecting…' : 'Reject Transfer'}
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
+          </div>
+        } />}
       <PassViewerModal pass={selectedPass} photoPath={selectedPass?.photoAvailable ? `/admin/passes/${selectedPass.id}/photo` : null}
         onClose={closePass} onDownload={downloadPass} downloading={downloading} />
     </>

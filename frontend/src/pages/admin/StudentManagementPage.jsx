@@ -5,6 +5,7 @@ import { Edit2, Eye, Plus, Trash2 } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import StudentFormModal, { emptyStudentForm, studentFormFromProfile } from '../../components/students/StudentFormModal';
 import StudentDetailModal from '../../components/students/StudentDetailModal';
 import { useToast } from '../../components/common/Toast';
@@ -24,6 +25,7 @@ export default function StudentManagementPage() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewingStudent, setViewingStudent] = useState(null);
+  const [studentAction, setStudentAction] = useState(null);
   const { addToast } = useToast();
 
   // Debounced search: 300ms after last keystroke before hitting the server
@@ -124,26 +126,23 @@ export default function StudentManagementPage() {
     }
   };
 
-  const changeStatus = async (s) => {
-    const status = s.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+  const changeStatus = async (s, status, confirmation) => {
     try {
-      await api.put(`/admin/students/${s.id}/status`, { status });
+      await api.put(`/admin/students/${s.id}/status`, { status, confirmation });
       addToast(`Student ${status.toLowerCase()}`, 'success');
+      setStudentAction(null);
       load(new AbortController().signal);
     } catch (e) {
+      if (status === 'INACTIVE') throw e;
       addToast(e.response?.data?.message || 'Status update failed', 'error');
     }
   };
 
-  const remove = async (s) => {
-    if (!window.confirm(`Archive ${s.rollNumber}? Login and active transport access will be disabled, while historical records are retained.`)) return;
-    try {
-      await api.delete(`/admin/students/${s.id}`);
-      addToast('Student archived; historical records retained', 'success');
-      load(new AbortController().signal);
-    } catch (e) {
-      addToast(e.response?.data?.message || 'Student archival failed', 'error');
-    }
+  const archive = async (s, confirmation) => {
+    await api.delete(`/admin/students/${s.id}`, { data: { confirmation } });
+    addToast('Student archived. Historical records are retained.', 'success');
+    setStudentAction(null);
+    load(new AbortController().signal);
   };
 
   const columns = [
@@ -182,21 +181,23 @@ export default function StudentManagementPage() {
           >
             <Edit2 size={16} />
           </button>
-          <button
+          {r.status !== 'ARCHIVED' && <button
             type="button"
             className={r.status === 'ACTIVE' ? 'text-xs text-amber-700 font-medium' : 'text-xs text-green-700 font-medium'}
-            onClick={() => changeStatus(r)}
+            onClick={() => r.status === 'ACTIVE'
+              ? setStudentAction({ student: r, action: 'Deactivate' })
+              : changeStatus(r, 'ACTIVE')}
           >
             {r.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-          </button>
-          <button
+          </button>}
+          {r.status !== 'ARCHIVED' && <button
             type="button"
             title="Archive student"
             className="p-1.5 text-red-600 hover:text-red-800 transition-colors"
-            onClick={() => remove(r)}
+            onClick={() => setStudentAction({ student: r, action: 'Archive' })}
           >
             <Trash2 size={16} />
-          </button>
+          </button>}
         </div>
       )
     }
@@ -228,6 +229,16 @@ export default function StudentManagementPage() {
           scrollKey={JSON.stringify([debouncedSearch, branch, studyYear, academicYearId])}
           loadMore={nextOffset ? () => load(undefined, nextOffset) : undefined} loadingMore={loadingMore} />
       </div>
+
+      {studentAction && (
+        <ConfirmDialog isOpen title={`${studentAction.action} Student`} confirmText={studentAction.action}
+          message={`${studentAction.action} ${studentAction.student.name || studentAction.student.rollNumber}? This disables sign-in and closes active transport access. Academic and payment history will be retained.`}
+          confirmationPhrase={studentAction.student.rollNumber ? `${studentAction.action} ${studentAction.student.rollNumber}` : ''}
+          onCancel={() => setStudentAction(null)}
+          onConfirm={phrase => studentAction.action === 'Archive'
+            ? archive(studentAction.student, phrase)
+            : changeStatus(studentAction.student, 'INACTIVE', phrase)} />
+      )}
 
       <StudentFormModal
         isOpen={modal}

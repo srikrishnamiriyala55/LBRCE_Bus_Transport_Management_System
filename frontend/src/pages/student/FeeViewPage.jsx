@@ -6,6 +6,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import Modal from '../../components/common/Modal';
 import { CreditCard, ShieldCheck } from 'lucide-react';
 import DataTable from '../../components/common/DataTable';
+import PaymentReceiptButton from '../../components/payments/PaymentReceiptButton';
 import { formatINR } from '../../utils/currency';
 import { apiMessage, loadRazorpayCheckout, notifyPaymentOutcome, openRazorpayCheckout } from '../../utils/razorpay';
 
@@ -120,7 +121,8 @@ const FeeViewPage = () => {
     { key: 'gatewayName', label: 'Mode', render: row => row.gatewayName === 'RAZORPAY' ? 'Online' : (row.gatewayName || '—') },
     { key: 'amount', label: 'Amount', render: row => formatINR(row.amount) },
     { key: 'status', label: 'Status', render: row => <StatusBadge status={row.status} /> },
-    { key: 'failureReason', label: 'Details', render: row => <div className="max-w-xs text-xs"><div>{row.failureReason || (row.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{row.errorCode && <div className="text-red-600">Code: {row.errorCode}</div>}</div> }
+    { key: 'failureReason', label: 'Details', render: row => <div className="max-w-xs text-xs"><div>{row.failureReason || (row.status === 'SUCCESS' ? 'Payment completed' : '—')}</div>{row.errorCode && <div className="text-red-600">Code: {row.errorCode}</div>}</div> },
+    { key: 'receipt', label: 'Receipt', render: row => row.status === 'SUCCESS' ? <PaymentReceiptButton key={row.id} payment={row} /> : '—' },
   ];
 
   return (

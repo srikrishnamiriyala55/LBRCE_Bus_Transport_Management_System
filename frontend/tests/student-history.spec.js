@@ -126,6 +126,26 @@ test('a checkout download failure creates no order and allows a successful retry
   expect(attempts).toBe(2);
 });
 
+test('students can download receipts for credited manual and online payments', async ({ page }) => {
+  await page.route('**/api/student/fees', route => route.fulfill({ json: [] }));
+  await page.route('**/api/student/payments', route => route.fulfill({ json: [
+    { id: 1, amount: 1000, gatewayName: 'ADMIN_MANUAL', orderId: 'MANUAL-1', status: 'SUCCESS' },
+    { id: 2, amount: 2000, gatewayName: 'RAZORPAY', orderId: 'ONLINE-2', status: 'SUCCESS' },
+    { id: 3, amount: 500, gatewayName: 'RAZORPAY', orderId: 'FAILED-3', status: 'FAILED' },
+  ] }));
+  await page.route('**/api/student/payments/*/receipt', route => route.fulfill({
+    body: '%PDF-1.4',
+    contentType: 'application/pdf',
+  }));
+  await page.goto('/student/fees');
+  for (const [id, reference] of [[1, 'MANUAL-1'], [2, 'ONLINE-2']]) {
+    const download = page.waitForEvent('download');
+    await page.getByRole('row', { name: new RegExp(reference) }).getByRole('button', { name: 'Download receipt' }).click();
+    expect((await download).suggestedFilename()).toBe(`fee-receipt-BTMS-${id}.pdf`);
+  }
+  await expect(page.getByRole('row', { name: /FAILED-3/ }).getByRole('button', { name: 'Download receipt' })).toHaveCount(0);
+});
+
 for (const section of ['profile', 'pass']) {
   test(`student ${section} details display while the photo request is pending`, async ({ page }) => {
     await page.route('**/api/student/' + section, route => route.fulfill({ json: {

@@ -83,4 +83,37 @@ for (const role of ['admin', 'incharge']) {
     }
     await expect(preview.getByText(pass.passNumber)).toBeVisible();
   });
+
+  test(`${role} must type the roll number phrase to reject an application`, async ({ page }) => {
+    await page.addInitScript(roleName => {
+      const claims = btoa(JSON.stringify({ exp: 2147483647, purpose: 'ACCESS' }));
+      localStorage.setItem('token', 'e30.' + claims + '.test');
+      localStorage.setItem('user', JSON.stringify({ role: roleName.toUpperCase(), name: 'Reviewer' }));
+    }, role);
+    const application = { id: 12, rollNumber: 'TEST001', studentName: 'Test Student', status: 'PENDING' };
+    let rejections = 0;
+    await page.route(`**/api/${role}/**`, route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/academic-years')) return route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] });
+      if (path.endsWith('/applications')) return route.fulfill({ json: [application] });
+      if (path.endsWith('/reject')) {
+        expect(route.request().method()).toBe('PUT');
+        expect(route.request().postDataJSON()).toEqual({ remarks: 'Example reason', confirmation: 'Reject TEST001' });
+        rejections++;
+        application.status = 'REJECTED';
+        return route.fulfill({ json: application });
+      }
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(`/${role}/applications`);
+    await page.getByRole('button', { name: 'Reject', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Reject Application' });
+    await dialog.getByRole('textbox', { name: 'Rejection reason' }).fill('Example reason');
+    const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('textbox', { name: 'Confirmation phrase' }).fill('Reject TEST001');
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    expect(rejections).toBe(1);
+  });
 }

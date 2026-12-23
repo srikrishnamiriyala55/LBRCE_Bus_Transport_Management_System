@@ -187,7 +187,7 @@ test('admin can reject a pending transfer even when the requested bus is full', 
   let attempts = 0;
   await page.route('**/api/admin/transfers/12/reject', route => {
     attempts++;
-    expect(route.request().postDataJSON()).toEqual({ remarks: 'Route change unavailable' });
+    expect(route.request().postDataJSON()).toEqual({ remarks: 'Route change unavailable', confirmation: 'Reject STU012' });
     return route.fulfill({ json: { id: 12, status: 'ADMIN_REJECTED', remarks: 'Route change unavailable' } });
   });
 
@@ -203,6 +203,10 @@ test('admin can reject a pending transfer even when the requested bus is full', 
   expect(attempts).toBe(0);
   await pendingRow.getByRole('button', { name: 'Reject', exact: true }).click();
   await dialog.getByLabel('Rejection reason *').fill('  Route change unavailable  ');
+  await expect(submit).toBeDisabled();
+  await dialog.getByLabel('Confirmation phrase').fill('Reject STU013');
+  await expect(submit).toBeDisabled();
+  await dialog.getByLabel('Confirmation phrase').fill('Reject STU012');
   await submit.click();
   await expect(dialog).toBeHidden();
   await expect(pendingRow).toContainText('ADMIN REJECTED');
@@ -214,6 +218,35 @@ test('admin can reject a pending transfer even when the requested bus is full', 
   await page.getByLabel('Filter by academic year').selectOption('1');
   await expect(pendingRow).toContainText('2025-26');
   await expect(pendingRow.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+});
+
+test('student deactivation needs the exact roll number in a centered confirmation', async ({ page }) => {
+  const student = { id: 1, name: 'Test Student', rollNumber: 'TEST001', status: 'ACTIVE' };
+  let statusUpdates = 0;
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] }));
+  await page.route('**/api/admin/students?*', route => route.fulfill({ json: [student] }));
+  await page.route('**/api/admin/students/1/status', route => {
+    statusUpdates++;
+    expect(route.request().postDataJSON()).toEqual({ status: 'INACTIVE', confirmation: 'Deactivate TEST001' });
+    student.status = 'INACTIVE';
+    return route.fulfill({ json: student });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin/students');
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Deactivate Student' });
+  const figure = await dialog.boundingBox();
+  expect(Math.abs(figure.y + figure.height / 2 - 422)).toBeLessThan(4);
+  const confirm = dialog.getByRole('button', { name: 'Deactivate', exact: true });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel('Confirmation phrase').fill('Deactivate WRONG001');
+  await expect(confirm).toBeDisabled();
+  expect(statusUpdates).toBe(0);
+  await dialog.getByLabel('Confirmation phrase').fill('Deactivate TEST001');
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeVisible();
+  expect(statusUpdates).toBe(1);
 });
 
 test('payment CSV keeps spreadsheet-like student names as text and exports rupee amounts', async ({ page }) => {

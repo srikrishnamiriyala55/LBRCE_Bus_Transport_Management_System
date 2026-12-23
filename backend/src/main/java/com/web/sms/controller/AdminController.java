@@ -36,7 +36,7 @@ import com.web.sms.dto.request.CreateBusRequest;
 import com.web.sms.dto.request.CreateInchargeRequest;
 import com.web.sms.dto.request.CreateStudentRequest;
 import com.web.sms.dto.request.ReorderBoardingPointsRequest;
-import com.web.sms.dto.request.RejectTransferRequest;
+import com.web.sms.dto.request.RejectStudentRequest;
 import com.web.sms.dto.request.StatusUpdateRequest;
 import com.web.sms.dto.request.TransportReportFilter;
 import com.web.sms.dto.request.UpdateApplicationRequest;
@@ -379,11 +379,14 @@ public class AdminController {
     @PutMapping(value="/students/{id}",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
     public StudentProfileResponse updateStudent(@PathVariable Long id,@Valid @RequestPart("student") UpdateStudentRequest req,@RequestPart(value="photo",required=false) MultipartFile photo){return adminService.updateStudent(id,req,photo,getCurrentUser().getUsername());}
 
-    @DeleteMapping("/students/{id}") public void deleteStudent(@PathVariable Long id){adminService.deleteStudent(id,getCurrentUser().getUsername());}
+    @DeleteMapping("/students/{id}")
+    public void archiveStudent(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+        adminService.archiveStudent(id, body == null ? null : body.get("confirmation"), getCurrentUser().getUsername());
+    }
 
     @PutMapping("/students/{id}/status")
     public StudentProfileResponse updateStudentStatus(@PathVariable Long id, @Valid @RequestBody StatusUpdateRequest req) {
-        return adminService.updateStudentStatus(id, req.getStatus(), getCurrentUser().getUsername());
+        return adminService.updateStudentStatus(id, req.getStatus(), req.getConfirmation(), getCurrentUser().getUsername());
     }
 
     @GetMapping("/students/{id}/photo")
@@ -426,11 +429,9 @@ public class AdminController {
     }
 
     @PutMapping("/applications/{id}/reject")
-    public ApplicationResponse rejectApplication(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
-        // Accept both {"remarks":"..."} JSON body and null/empty
-        String remarks = (body != null) ? body.getOrDefault("remarks", "").trim() : "";
-        String finalRemarks = remarks.isEmpty() ? "Rejected by Administrator" : remarks;
-        return applicationService.rejectApplication(id, finalRemarks, getCurrentUser().getUsername());
+    public ApplicationResponse rejectApplication(@PathVariable Long id, @Valid @RequestBody RejectStudentRequest request) {
+        return applicationService.rejectApplication(id, request.remarks().strip(), request.confirmation(),
+                getCurrentUser().getUsername(), null);
     }
     @PutMapping("/applications/{id}") public ApplicationResponse updateApplication(@PathVariable Long id,@Valid @RequestBody UpdateApplicationRequest req){return applicationService.updateApplication(id,req,getCurrentUser().getUsername());}
     @DeleteMapping("/applications/{id}") public void deleteApplication(@PathVariable Long id){applicationService.deleteApplication(id,getCurrentUser().getUsername());}
@@ -498,8 +499,8 @@ public class AdminController {
     @PostMapping("/transfers/{id}/approve") public TransferResponse approveTransfer(@PathVariable Long id){return transferService.approveByAdmin(id,getCurrentUser().getUsername());}
 
     @PostMapping("/transfers/{id}/reject")
-    public TransferResponse rejectTransfer(@PathVariable Long id, @Valid @RequestBody RejectTransferRequest request) {
-        return transferService.rejectByAdmin(id, getCurrentUser().getUsername(), request.remarks().strip());
+    public TransferResponse rejectTransfer(@PathVariable Long id, @Valid @RequestBody RejectStudentRequest request) {
+        return transferService.rejectByAdmin(id, getCurrentUser().getUsername(), request.remarks().strip(), request.confirmation());
     }
 
     @PostMapping("/payments/{orderId}/reconcile")

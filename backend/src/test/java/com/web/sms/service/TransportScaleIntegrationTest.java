@@ -32,6 +32,8 @@ class TransportScaleIntegrationTest {
     @Autowired AdminService admins;
     @Autowired AuthService auth;
     @Autowired FeeService fees;
+    @Autowired com.web.sms.repository.FeeRepository feeRepository;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired RazorpayPaymentService razorpay;
     @Autowired com.web.sms.repository.AcademicYearRepository years;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -119,14 +121,41 @@ class TransportScaleIntegrationTest {
             applicationService.approveApplication(first.getId(), "AUDIT_REACTIVATION");
             long fee = jdbc.queryForObject("select id from fee where student_id=? and academic_year_id=2",Long.class,student);
             var payment = new com.web.sms.dto.request.AdminManualPaymentRequest();
-            payment.setAmount(tariff);
+            long firstPayment = (tariff + 1) / 2;
+            payment.setAmount(firstPayment);
+            payment.setReference("LOCAL-COUNTER-RECEIPT");
             fees.recordManualPayment(fee, payment, "AUDIT_REACTIVATION");
+            long manualId = jdbc.queryForObject("select id from payment where fee_id=? and gateway_name='ADMIN_MANUAL'", Long.class, fee);
+            long onlineId = new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status -> {
+                var lockedFee = feeRepository.findByIdForUpdate(fee).orElseThrow();
+                var online = new com.web.sms.entity.Payment();
+                online.setFee(lockedFee);
+                online.setStudent(lockedFee.getStudent());
+                online.setOrderId("local-test-order-" + student);
+                online.setGatewayName("RAZORPAY");
+                online.setAmount(tariff - firstPayment);
+                fees.confirmCapturedPayment(lockedFee, online, "local-test-payment", "{}", "RAZORPAY_WEBHOOK", false);
+                return online.getId();
+            });
             String revokedPassToken = jdbc.queryForObject("select verification_token from bus_pass where student_id=?",String.class,student);
             assertNotNull(passes.verifyPass(revokedPassToken).getPassNumber());
             String oldToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(student,
                     "AUDIT_REACTIVATION", "", com.web.sms.enums.Role.STUDENT, "Reactivation test", "ACTIVE"));
-            admins.updateStudentStatus(student, "INACTIVE", "AUDIT_REACTIVATION");
-            admins.updateStudentStatus(student, "ACTIVE", "AUDIT_REACTIVATION");
+            String otherStudentToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(8000L,
+                    "AUD08000", "", com.web.sms.enums.Role.STUDENT, "Other student", "ACTIVE"));
+            String manualReceipt = assertReceipt(manualId, oldToken, "Manual (transport office)");
+            assertTrue(manualReceipt.contains("Remaining due after payment: INR 10,000.00"), manualReceipt);
+            String onlineReceipt = assertReceipt(onlineId, oldToken, "Online (Razorpay)");
+            assertTrue(onlineReceipt.contains("Remaining due after payment: INR 0.00"), onlineReceipt);
+            assertEquals(404, get("/api/student/payments/" + manualId + "/receipt", otherStudentToken).statusCode());
+            long failed = insert("insert into payment (amount, status, created_at, fee_id, student_id) values (100, 'FAILED', now(), " + fee + ", " + student + ")");
+            assertEquals(404, get("/api/student/payments/" + failed + "/receipt", oldToken).statusCode());
+
+            assertThrows(com.web.sms.exception.BadRequestException.class,
+                    () -> admins.updateStudentStatus(student, "INACTIVE", "Deactivate AUD08000", "AUDIT_REACTIVATION"));
+            assertEquals("ACTIVE", jdbc.queryForObject("select status from student where id=?", String.class, student));
+            admins.updateStudentStatus(student, "INACTIVE", "Deactivate AUDIT_REACTIVATION", "AUDIT_REACTIVATION");
+            admins.updateStudentStatus(student, "ACTIVE", null, "AUDIT_REACTIVATION");
             assertEquals(401, get("/api/student/dashboard", oldToken).statusCode());
             assertThrows(com.web.sms.exception.ResourceNotFoundException.class, () -> passes.passPhotoByToken(revokedPassToken));
             var dashboard = studentDashboards.dashboard(student).getData();
@@ -158,6 +187,33 @@ class TransportScaleIntegrationTest {
             jdbc.update("delete from bus_application where student_id=?",student);
             jdbc.update("delete from student_academic_details where student_id=?",student);
             jdbc.update("delete from student where id=?",student);
+        }
+    }
+
+    private String assertReceipt(long id, String token, String mode) throws Exception {
+        byte[] bytes;
+        try (var client = java.net.http.HttpClient.newHttpClient()) {
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                    "http://127.0.0.1:" + port + "/api/student/payments/" + id + "/receipt"))
+                    .header("Authorization", "Bearer " + token).build();
+            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, response.statusCode());
+            assertEquals("application/pdf", response.headers().firstValue("Content-Type").orElseThrow());
+            assertTrue(response.headers().firstValue("Cache-Control").orElseThrow().contains("no-store"));
+            assertTrue(response.headers().firstValue("Content-Disposition").orElseThrow().contains("fee-receipt-BTMS-" + id + ".pdf"));
+            bytes = response.body();
+        }
+        var pdf = new com.lowagie.text.pdf.PdfReader(bytes);
+        try {
+            assertEquals(1, pdf.getNumberOfPages());
+            String text = new com.lowagie.text.pdf.parser.PdfTextExtractor(pdf).getTextFromPage(1);
+            assertTrue(text.contains("TRANSPORT FEE RECEIPT"), text);
+            assertTrue(text.contains("BTMS-" + id), text);
+            assertTrue(text.contains(mode), text);
+            assertTrue(text.contains("Rupees ten thousand only"), text);
+            return text;
+        } finally {
+            pdf.close();
         }
     }
     @Test void simultaneousStudentAndFacultyCannotTakeTheSameLastSeat()throws Exception{
@@ -325,12 +381,14 @@ class TransportScaleIntegrationTest {
             assertFalse(passesBefore.isEmpty());
             long rejectedBefore = mapper.readTree(get("/api/admin/transfers/summary", admin).body()).path("rejected").asLong();
             String path = "/api/admin/transfers/" + id + "/reject";
-            var body = Map.of("remarks", "  The requested trip is unavailable.  ");
+            var body = Map.of("remarks", "  The requested trip is unavailable.  ", "confirmation", "Reject AUD08000");
             assertEquals(403, post(path, body, student).statusCode());
             assertEquals(403, post(path, body, teacher).statusCode());
-            assertEquals(400, post(path, Map.of("remarks", " "), admin).statusCode());
-            assertEquals(400, post(path, Map.of("remarks", "x".repeat(501)), admin).statusCode());
-            assertEquals(400, post("/api/admin/transfers/" + completedId + "/reject", body, admin).statusCode());
+            assertEquals(400, post(path, Map.of("remarks", " ", "confirmation", "Reject AUD08000"), admin).statusCode());
+            assertEquals(400, post(path, Map.of("remarks", "x".repeat(501), "confirmation", "Reject AUD08000"), admin).statusCode());
+            assertEquals(400, post(path, Map.of("remarks", "Wrong roll number", "confirmation", "Reject AUD07999"), admin).statusCode());
+            assertEquals(400, post("/api/admin/transfers/" + completedId + "/reject",
+                    Map.of("remarks", "Already completed", "confirmation", "Reject AUD07999"), admin).statusCode());
             assertEquals("TRANSFER_COMPLETED", jdbc.queryForObject("select status from transfer_request where id=?", String.class, completedId));
 
             var result = post(path, body, admin);

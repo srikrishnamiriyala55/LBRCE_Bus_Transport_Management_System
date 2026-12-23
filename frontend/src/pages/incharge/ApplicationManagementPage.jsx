@@ -108,11 +108,11 @@ export default function ApplicationManagementPage() {
       && (!filters.boardingPoint || point.toLowerCase().includes(filters.boardingPoint.toLowerCase()));
   }), [applications, filters]);
 
-  const decide = async () => {
+  const decide = async (confirmation) => {
     if (actionType === 'REJECT' && !remarks.trim()) { addToast('A rejection reason is required', 'error'); return; }
     try {
       if (actionType === 'APPROVE') await api.put(`/incharge/applications/${currentApp.id}/approve`);
-      else await api.put(`/incharge/applications/${currentApp.id}/reject`, { remarks: remarks.trim() });
+      else await api.put(`/incharge/applications/${currentApp.id}/reject`, { remarks: remarks.trim(), confirmation });
       addToast(`Application ${actionType.toLowerCase()}d successfully`, 'success');
       setDialogOpen(false);
       setRevision(value => value + 1);
@@ -244,12 +244,15 @@ export default function ApplicationManagementPage() {
         isOpen={dialogOpen}
         onCancel={() => setDialogOpen(false)}
         onConfirm={decide}
+        confirmationPhrase={actionType === 'REJECT' ? (currentApp?.rollNumber ? `Reject ${currentApp.rollNumber}` : '') : undefined}
+        confirmDisabled={actionType === 'REJECT' && !remarks.trim()}
         title={`${actionType === 'APPROVE' ? 'Approve' : 'Reject'} Application`}
         message={
           <div className="space-y-3">
             <p>Confirm {actionType.toLowerCase()} for {currentApp?.studentName || currentApp?.rollNumber}.</p>
             {actionType === 'REJECT' && (
               <textarea
+                aria-label="Rejection reason"
                 className="input-field"
                 maxLength="500"
                 placeholder="Rejection remarks"

@@ -317,12 +317,7 @@ public class ApplicationService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public ApplicationResponse rejectApplication(Long applicationId, String remarks, String reviewerId) {
-        return rejectApplication(applicationId, remarks, reviewerId, null);
-    }
-
-    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public ApplicationResponse rejectApplication(Long applicationId, String remarks, String reviewerId, Long authorizedBusId) {
+    public ApplicationResponse rejectApplication(Long applicationId, String remarks, String confirmation, String reviewerId, Long authorizedBusId) {
         AcademicYear year = lockActiveAcademicYear();
         BusApplication app = appRepo.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
@@ -330,11 +325,16 @@ public class ApplicationService {
             throw new com.web.sms.exception.ForbiddenException("This application does not belong to your assigned bus");
         }
         requireActiveAcademicYear(app, year);
+        String snapshotRollNumber = app.getRollNumberSnapshot();
+        String displayedRollNumber = snapshotRollNumber == null || snapshotRollNumber.isBlank()
+                ? app.getStudent().getRollNumber() : snapshotRollNumber.trim();
+        StudentActionConfirmation.require(confirmation, "Reject", displayedRollNumber);
 
         if (app.getStatus() != ApplicationStatus.PENDING && app.getStatus() != ApplicationStatus.UNDER_REVIEW) {
             throw new BadRequestException("Only pending applications can be rejected");
         }
 
+        ApplicationStatus previous = app.getStatus();
         app.setStatus(ApplicationStatus.REJECTED);
         app.setRemarks(remarks);
         app.setReviewedAt(LocalDateTime.now());
@@ -347,7 +347,8 @@ public class ApplicationService {
                 "Your bus application for " + app.getBus().getBusNumber() + " was rejected. Reason: " + remarks,
                 "APPLICATION"
         );
-        auditService.log(reviewerId,"INCHARGE","APPLICATION_REJECTED","BUS_APPLICATION",String.valueOf(app.getId()),"PENDING","REJECTED",null);
+        auditService.log(reviewerId, authorizedBusId == null ? "ADMIN" : "INCHARGE", "APPLICATION_REJECTED",
+                "BUS_APPLICATION", String.valueOf(app.getId()), previous.name(), "REJECTED", null);
 
         return ApplicationResponse.fromApplication(updatedApp);
     }

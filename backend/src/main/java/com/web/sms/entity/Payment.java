@@ -25,6 +25,9 @@ public class Payment {
     
     @Column(nullable=false)
     private Long amount;
+
+    private Long receiptTotalFee;
+    private Long receiptPaidToDate;
     
     @Enumerated(EnumType.STRING)
     private PaymentStatus status = PaymentStatus.PENDING;
@@ -62,6 +65,10 @@ public class Payment {
     public void setTransactionId(String transactionId) { this.transactionId = transactionId; }
     public Long getAmount() { return amount; }
     public void setAmount(Long amount) { this.amount = amount; }
+    public void recordReceiptBalance(long totalFee, long paidToDate) {
+        this.receiptTotalFee = totalFee;
+        this.receiptPaidToDate = paidToDate;
+    }
     public PaymentStatus getStatus() { return status; }
     public void setStatus(PaymentStatus status) { this.status = status; }
     public String getGatewayName() { return gatewayName; }

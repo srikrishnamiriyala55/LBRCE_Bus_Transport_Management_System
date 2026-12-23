@@ -202,16 +202,15 @@ public class AdminService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public void deleteStudent(Long studentId,String actor){
-        academicYearRepo.lockActiveYear();
+    public void archiveStudent(Long studentId, String confirmation, String actor) {
+        var activeYear = academicYearRepo.lockActiveYear();
         // Production records are never physically deleted: applications,
         // allocations, fees, payments and passes are statutory/audit history.
         Student student=studentRepo.findByIdForUpdate(studentId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
+        StudentActionConfirmation.require(confirmation, "Archive", student.getRollNumber());
         String previous=student.getStatus();
-        if (!"INACTIVE".equalsIgnoreCase(previous) && !"ARCHIVED".equalsIgnoreCase(previous)) {
-            updateStudentStatus(studentId,"INACTIVE",actor);
-            student=studentRepo.findByIdForUpdate(studentId).orElseThrow(()->new com.web.sms.exception.ResourceNotFoundException("Student not found"));
-        }
+        if ("ARCHIVED".equalsIgnoreCase(previous)) return;
+        if (!"INACTIVE".equalsIgnoreCase(previous)) applyStudentStatus(student, "INACTIVE", actor, activeYear);
         student.setStatus("ARCHIVED");
         studentRepo.save(student);
         auditService.log(actor,"ADMIN","STUDENT_ARCHIVED","STUDENT",String.valueOf(studentId),previous,"ARCHIVED","Historical and financial records retained");
@@ -227,7 +226,7 @@ public class AdminService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public StudentProfileResponse updateStudentStatus(Long studentId, String requestedStatus, String actor) {
+    public StudentProfileResponse updateStudentStatus(Long studentId, String requestedStatus, String confirmation, String actor) {
         var activeYear = academicYearRepo.lockActiveYear();
         Student student = studentRepo.findByIdForUpdate(studentId)
                 .orElseThrow(() -> new com.web.sms.exception.ResourceNotFoundException("Student not found"));
@@ -235,6 +234,13 @@ public class AdminService {
         if (!java.util.Set.of("ACTIVE", "INACTIVE").contains(next)) {
             throw new BadRequestException("Student status must be ACTIVE or INACTIVE");
         }
+        if ("INACTIVE".equals(next)) StudentActionConfirmation.require(confirmation, "Deactivate", student.getRollNumber());
+        return applyStudentStatus(student, next, actor, activeYear);
+    }
+
+    private StudentProfileResponse applyStudentStatus(Student student, String next, String actor,
+            java.util.Optional<AcademicYear> activeYear) {
+        Long studentId = student.getId();
         String previous = student.getStatus();
         if ("ARCHIVED".equalsIgnoreCase(previous)) throw new BadRequestException("Archived accounts require a new registration");
         if (next.equalsIgnoreCase(previous)) return StudentProfileResponse.fromStudent(student);

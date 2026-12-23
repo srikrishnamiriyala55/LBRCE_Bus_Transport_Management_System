@@ -45,6 +45,7 @@ import com.web.sms.dto.response.BusResponse;
 import com.web.sms.dto.response.NotificationResponse;
 import com.web.sms.dto.response.InchargeStudentResponse;
 import com.web.sms.dto.response.PaymentResponse;
+import com.web.sms.dto.request.RejectStudentRequest;
 import com.web.sms.dto.response.StudentYearHistoryResponse;
 import com.web.sms.dto.request.PaymentRequest;
 import com.web.sms.dto.request.PaymentAttemptUpdateRequest;
@@ -277,11 +278,10 @@ public class InchargeController {
     }
 
     @PutMapping("/applications/{id}/reject")
-    public ApplicationResponse rejectApplication(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
-        Bus bus=requireAssignedBus();
-        String remarks = (body != null) ? body.getOrDefault("remarks", "").trim() : "";
-        String finalRemarks = remarks.isEmpty() ? "Rejected by Incharge" : remarks;
-        return applicationService.rejectApplication(id, finalRemarks, getCurrentUser().getUsername(), bus.getId());
+    public ApplicationResponse rejectApplication(@PathVariable Long id, @Valid @RequestBody RejectStudentRequest request) {
+        Bus bus = requireAssignedBus();
+        return applicationService.rejectApplication(id, request.remarks().strip(), request.confirmation(),
+                getCurrentUser().getUsername(), bus.getId());
     }
 
     @GetMapping("/applications/{id}/student-details")
@@ -352,11 +352,10 @@ public class InchargeController {
     }
 
     @PostMapping("/transfers/{id}/reject-release")
-    public TransferResponse rejectRelease(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+    public TransferResponse rejectRelease(@PathVariable Long id, @Valid @RequestBody RejectStudentRequest request) {
         requireTransferAccess(id);
-        String remarks = (body != null) ? body.getOrDefault("remarks", "").trim() : "";
-        String finalRemarks = remarks.isEmpty() ? "Rejected by current In-Charge" : remarks;
-        return transferService.rejectRelease(id, getCurrentUser().getId(), getCurrentUser().getUsername(), finalRemarks);
+        return transferService.rejectRelease(id, getCurrentUser().getId(), getCurrentUser().getUsername(),
+                request.remarks().strip(), request.confirmation());
     }
 
     @PostMapping("/transfers/{id}/accept")
@@ -366,11 +365,10 @@ public class InchargeController {
     }
 
     @PostMapping("/transfers/{id}/reject")
-    public TransferResponse rejectAcceptance(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+    public TransferResponse rejectAcceptance(@PathVariable Long id, @Valid @RequestBody RejectStudentRequest request) {
         requireTransferAccess(id);
-        String remarks = (body != null) ? body.getOrDefault("remarks", "").trim() : "";
-        String finalRemarks = remarks.isEmpty() ? "Rejected by new In-Charge" : remarks;
-        return transferService.rejectAcceptance(id, getCurrentUser().getId(), getCurrentUser().getUsername(), finalRemarks);
+        return transferService.rejectAcceptance(id, getCurrentUser().getId(), getCurrentUser().getUsername(),
+                request.remarks().strip(), request.confirmation());
     }
 
     @GetMapping("/buses")

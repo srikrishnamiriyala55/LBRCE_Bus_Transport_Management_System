@@ -90,9 +90,9 @@ public class FeeService {
         payment.setPaidAt(now);
         payment.setCreatedAt(now);
         payment.setUpdatedAt(now);
-        paymentRepo.save(payment);
-
         long newPaid = paid + req.getAmount();
+        payment.recordReceiptBalance(fee.getTotalAmount(), newPaid);
+        paymentRepo.save(payment);
         fee.setPaidAmount(newPaid);
         fee.setStatus(newPaid >= fee.getTotalAmount() ? "PAID" : "PARTIALLY_PAID");
         fee.setUpdatedAt(now);
@@ -144,8 +144,9 @@ public class FeeService {
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setFailureReason(null);
         payment.setErrorCode(null);
-        paymentRepo.save(payment);
         long newPaid = currentPaid + payment.getAmount();
+        payment.recordReceiptBalance(fee.getTotalAmount(), newPaid);
+        paymentRepo.save(payment);
         fee.setPaidAmount(newPaid);
         fee.setUpdatedAt(now);
 

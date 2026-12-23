@@ -88,7 +88,7 @@ const TransferManagementPage = () => {
     });
   }, [transfers, searchText, statusFilter, academicYearId, academicYears]);
 
-  const handleAction = async () => {
+  const handleAction = async (confirmation) => {
     if(actionType==='REJECT'&&!remarks.trim()){addToast('A rejection reason is required','error');return;}
     try {
       if (actionType === 'APPROVE') {
@@ -96,7 +96,7 @@ const TransferManagementPage = () => {
         await api.post(`/incharge/transfers/${currentTransfer.id}/${action}`, { remarks });
       } else {
         const action = currentTransfer.approvalStage === 'RELEASE' ? 'reject-release' : 'reject';
-        await api.post(`/incharge/transfers/${currentTransfer.id}/${action}`, { remarks: remarks.trim() });
+        await api.post(`/incharge/transfers/${currentTransfer.id}/${action}`, { remarks: remarks.trim(), confirmation });
       }
       addToast(`Transfer ${actionType.toLowerCase()}d`, 'success');
       setDialogOpen(false);
@@ -205,6 +205,8 @@ const TransferManagementPage = () => {
         isOpen={dialogOpen} 
         onCancel={() => setDialogOpen(false)} 
         onConfirm={handleAction} 
+        confirmationPhrase={actionType === 'REJECT' ? (currentTransfer?.studentRollNumber ? `Reject ${currentTransfer.studentRollNumber}` : '') : undefined}
+        confirmDisabled={actionType === 'REJECT' && !remarks.trim()}
         title={`${actionType === 'APPROVE' ? 'Approve' : 'Reject'} Transfer`} 
         message={<div><p>Are you sure you want to {actionType.toLowerCase()} this transfer request?</p>{actionType==='REJECT'&&<textarea className="input-field mt-3" maxLength="500" required placeholder="Rejection reason" value={remarks} onChange={e=>setRemarks(e.target.value)}/>}</div>}
       />

@@ -148,10 +148,10 @@ export default function AdminApplicationsPage() {
     setDialog(true);
   };
 
-  const decide = async () => {
+  const decide = async (confirmation) => {
     try {
       if (action === 'APPROVE') await api.put(`/admin/applications/${current.id}/approve`);
-      else await api.put(`/admin/applications/${current.id}/reject`, { remarks: remarks.trim() });
+      else await api.put(`/admin/applications/${current.id}/reject`, { remarks: remarks.trim(), confirmation });
       addToast(action === 'APPROVE' ? 'Application approved' : 'Application rejected', 'success');
       setDialog(false);
       setSummaryRevision(n => n + 1);
@@ -312,8 +312,10 @@ export default function AdminApplicationsPage() {
     <ConfirmDialog
       isOpen={dialog}
       title={`${action === 'APPROVE' ? 'Approve' : 'Reject'} Application`}
-      message={<div className="space-y-3"><p>Confirm {action.toLowerCase()} for {current?.rollNumber || 'this student'}?</p>{action === 'REJECT' && <textarea autoFocus maxLength="500" className="input-field" placeholder="Enter rejection reason" value={remarks} onChange={(event) => setRemarks(event.target.value)} />}</div>}
-      onConfirm={() => action !== 'REJECT' || remarks.trim() ? decide() : addToast('A rejection reason is required', 'error')}
+      message={<div className="space-y-3"><p>Confirm {action.toLowerCase()} for {current?.rollNumber || 'this student'}?</p>{action === 'REJECT' && <textarea aria-label="Rejection reason" maxLength="500" className="input-field" placeholder="Enter rejection reason" value={remarks} onChange={(event) => setRemarks(event.target.value)} />}</div>}
+      confirmationPhrase={action === 'REJECT' ? (current?.rollNumber ? `Reject ${current.rollNumber}` : '') : undefined}
+      confirmDisabled={action === 'REJECT' && !remarks.trim()}
+      onConfirm={decide}
       onCancel={() => setDialog(false)}
     />
 

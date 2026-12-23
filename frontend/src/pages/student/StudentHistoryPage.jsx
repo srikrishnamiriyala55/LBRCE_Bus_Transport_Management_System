@@ -3,6 +3,7 @@ import api from '../../utils/axios';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useToast } from '../../components/common/Toast';
 import { useAuth } from '../../contexts/AuthContext';
+import PaymentReceiptButton from '../../components/payments/PaymentReceiptButton';
 
 export default function StudentHistoryPage() {
   const [history, setHistory] = useState([]);
@@ -75,7 +76,7 @@ export default function StudentHistoryPage() {
           {selectedHistory.fees?.map(item=><HistoryRow key={item.id} title={`Total ₹${item.totalAmount || 0} · Paid ₹${item.paidAmount || 0}`} details={`Pending fee: ₹${item.remainingAmount || 0}`} status={item.status}/>) }
         </HistorySection>
         <HistorySection title="Payment Transactions" empty="No payment transactions in this academic year">
-          {selectedHistory.payments?.map(item=><HistoryRow key={item.id} title={`₹${item.amount || 0} · ${item.orderId || 'Receipt unavailable'}`} details={item.paidAt || item.createdAt || '—'} status={item.status}/>) }
+          {selectedHistory.payments?.map(item=><HistoryRow key={item.id} title={`₹${item.amount || 0} · ${item.orderId || 'Reference unavailable'}`} details={item.paidAt || item.createdAt || '—'} status={item.status} action={<PaymentReceiptButton payment={item} />}/>) }
         </HistorySection>
         <HistorySection title="Bus Passes" empty="No bus pass was generated">
           {selectedHistory.passes?.map(item=><HistoryRow key={item.id} title={item.passNumber} details={`${item.busNumber || '—'} · ${item.boardingPoint || '—'} · Valid until ${item.validUntil || '—'}`} status={item.status} action={<button type="button" className="text-xs font-semibold text-blue-700 underline" onClick={()=>downloadHistoricalPass(item)}>Download</button>}/>) }
