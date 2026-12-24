@@ -5,9 +5,12 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PendingButton from '../../components/common/PendingButton';
+import usePendingAction from '../../hooks/usePendingAction';
 import StatusBadge from '../../components/common/StatusBadge';
 import { apiMessage, notifyPaymentOutcome } from '../../utils/razorpay';
 import PassViewerModal from '../../components/passes/PassViewerModal';
+import PaymentReceiptButton from '../../components/payments/PaymentReceiptButton';
 import { useToast } from '../../components/common/Toast';
 import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
 import { formatINR } from '../../utils/currency';
@@ -29,6 +32,7 @@ export default function AdminDataPage({ type }) {
   const [search, setSearch] = useState(''), [appliedSearch, setAppliedSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0), [lastUpdated, setLastUpdated] = useState(null);
   const [approvingTransfer, setApprovingTransfer] = useState(null);
+  const { run: processTransferApproval } = usePendingAction();
   const [transferToReject, setTransferToReject] = useState(null);
   const [rejectionRemarks, setRejectionRemarks] = useState('');
   const [reconcilingOrder, setReconcilingOrder] = useState(null);
@@ -130,13 +134,21 @@ export default function AdminDataPage({ type }) {
     } catch (e) { addToast(e.response?.data?.message || 'Unable to download this bus pass', 'error'); }
     finally { setDownloading(false); }
   };
-  const approveTransfer = async (row) => {
+  const approveTransfer = (row) => {
     if (transferDecisionPending) return;
-    if (!window.confirm(`Approve the transfer for ${row.studentRollNumber} from ${row.currentBusNumber} to ${row.requestedBusNumber}? This immediately changes the active allocation.`)) return;
-    setApprovingTransfer(row.id);
-    try { await api.post(`/admin/transfers/${row.id}/approve`); addToast('Transfer approved and allocation updated', 'success'); setRefreshKey((value) => value + 1); }
-    catch (error) { addToast(error.response?.data?.message || 'Transfer approval failed', 'error'); }
-    finally { setApprovingTransfer(null); }
+    return processTransferApproval(async () => {
+      if (!window.confirm(`Approve the transfer for ${row.studentRollNumber} from ${row.currentBusNumber} to ${row.requestedBusNumber}? This immediately changes the active allocation.`)) return;
+      setApprovingTransfer(row.id);
+      try {
+        await api.post(`/admin/transfers/${row.id}/approve`);
+        addToast('Transfer approved and allocation updated', 'success');
+        setRefreshKey(value => value + 1);
+      } catch (error) {
+        addToast(error.response?.data?.message || 'Transfer approval failed', 'error');
+      } finally {
+        setApprovingTransfer(null);
+      }
+    });
   };
 
   const openTransferRejection = (row) => {
@@ -214,14 +226,15 @@ export default function AdminDataPage({ type }) {
         render: (r) => activeYearId && r.academicYearId === activeYearId &&
             ['TRANSFER_REQUESTED', 'OLD_INCHARGE_APPROVED'].includes(r.status) ? (
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <PendingButton
+              pending={approvingTransfer === r.id}
+              pendingText="Approving transfer…"
               disabled={transferDecisionPending || (r.requestedAvailableSeats || 0) < 1}
               onClick={() => approveTransfer(r)}
               className="rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {approvingTransfer === r.id ? 'Approving...' : (r.requestedAvailableSeats || 0) < 1 ? 'No Vacancy' : 'Approve Directly'}
-            </button>
+              {(r.requestedAvailableSeats || 0) < 1 ? 'No Vacancy' : 'Approve Directly'}
+            </PendingButton>
             <button
               type="button"
               disabled={transferDecisionPending}
@@ -240,6 +253,7 @@ export default function AdminDataPage({ type }) {
       { key: 'academicYear', label: 'Academic Year', render: (r) => r.academicYear || '—' },
       { key: 'paidAt', label: 'Payment Date', render: (r) => r.paidAt || r.createdAt ? new Date(r.paidAt || r.createdAt).toLocaleString('en-IN') : '—' },
       { key: 'amount', label: 'Amount', render: (r) => formatINR(r.amount) },
+      { key: 'receipt', label: 'Receipt', render: row => <PaymentReceiptButton key={row.id} payment={row} portal="admin" fallback="—" /> },
       { key: 'transactionId', label: 'Transaction ID', render: (r) => r.transactionId || '—' },
       { key: 'gatewayName', label: 'Mode', render: (r) => r.gatewayName === 'ADMIN_MANUAL' ? 'Admin Manual' : (r.gatewayName || '—') },
       { key: 'totalFee', label: 'Total Fee', render: (r) => formatINR(r.totalFee) },
@@ -358,7 +372,7 @@ export default function AdminDataPage({ type }) {
         <DataTable columns={configs[type]} data={type === 'passes' ? rows : filteredRows} loading={loading} searchable={false} />
       </div>
       {transferToReject && <ConfirmDialog isOpen title="Reject Transfer"
-        confirmText="Reject Transfer" onConfirm={rejectTransfer} onCancel={() => setTransferToReject(null)}
+        confirmText="Reject Transfer" pendingText="Rejecting transfer…" onConfirm={rejectTransfer} onCancel={() => setTransferToReject(null)}
         confirmationPhrase={transferToReject.studentRollNumber ? `Reject ${transferToReject.studentRollNumber}` : ''}
         confirmDisabled={!rejectionRemarks.trim()}
         message={

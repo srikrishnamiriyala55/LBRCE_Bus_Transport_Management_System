@@ -199,15 +199,6 @@ public class ApplicationService {
     }
 
     @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
-    public void deleteApplication(Long applicationId,String actor){
-        AcademicYear year = lockActiveAcademicYear();
-        BusApplication app=appRepo.findByIdForUpdate(applicationId).orElseThrow(()->new ResourceNotFoundException("Application not found"));
-        requireActiveAcademicYear(app, year);
-        if(app.getStatus()==ApplicationStatus.APPROVED||allocationRepo.existsByApplicationId(applicationId))throw new BadRequestException("Approved or allocated applications cannot be deleted");
-        ApplicationStatus previous=app.getStatus();app.setStatus(ApplicationStatus.CANCELLED);app.setReviewedAt(LocalDateTime.now());app.setReviewedBy(actor);app.setRemarks("Cancelled by administrator; record retained for audit");appRepo.save(app);auditService.log(actor,"ADMIN","APPLICATION_CANCELLED","BUS_APPLICATION",String.valueOf(applicationId),previous.name(),"CANCELLED","Historical record retained");
-    }
-
-    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public ApplicationResponse approveApplication(Long applicationId, String reviewerId) {
         return approveApplication(applicationId, reviewerId, null);
     }

@@ -12,11 +12,17 @@ for (const role of ['admin', 'incharge']) {
       status: 'PENDING', academicYear: '2026-27' };
     let releaseCard;
     const cardGate = new Promise(resolve => { releaseCard = resolve; });
-    let approved = false;
+    let releaseApproval;
+    const approvalGate = new Promise(resolve => { releaseApproval = resolve; });
+    let applicationReads = 0;
+    let approvals = 0;
     await page.route(`**/api/${role}/**`, async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/academic-years')) return route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] });
-      if (path.endsWith('/applications')) return route.fulfill({ json: [approved ? { ...application, status: 'APPROVED' } : application] });
+      if (path.endsWith('/applications')) {
+        applicationReads++;
+        return route.fulfill({ json: [application] });
+      }
       if (path.endsWith('/student-details')) return route.fulfill({ json: { name: application.studentName, rollNumber: application.rollNumber } });
       if (path.endsWith('/student-photo')) return route.fulfill({ contentType: 'image/png', body: png });
       if (path.endsWith('/college-id')) {
@@ -24,7 +30,8 @@ for (const role of ['admin', 'incharge']) {
         return route.fulfill({ contentType: 'image/png', body: png });
       }
       if (path.endsWith('/approve')) {
-        approved = true;
+        approvals++;
+        await approvalGate;
         return route.fulfill({ json: { ...application, status: 'APPROVED' } });
       }
       return route.fulfill({ json: path.endsWith('/summary') ? {} : [] });
@@ -41,9 +48,23 @@ for (const role of ['admin', 'incharge']) {
     await expect(review.getByRole('img', { name: 'Submitted college ID card' })).toBeVisible();
     await review.getByRole('button', { name: 'Approve Application' }).click();
     const confirmation = page.getByRole('dialog', { name: /approve application/i });
-    const result = page.waitForResponse(response => response.url().endsWith('/applications/12/approve'));
-    await confirmation.getByRole('button', { name: /confirm|approve/i }).click();
-    expect((await result).status()).toBe(200);
+    const readsBeforeApproval = applicationReads;
+    try {
+      const submit = page.waitForRequest(request => request.url().endsWith('/applications/12/approve'));
+      await confirmation.locator('form').evaluate(form => {
+        for (let count = 0; count < 2; count++) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      await submit;
+      await expect(confirmation.getByRole('button', { name: 'Approving application…' })).toBeDisabled();
+      await expect(confirmation.getByRole('button', { name: 'Close dialog' })).toBeDisabled();
+    } finally {
+      releaseApproval();
+    }
+    await expect(confirmation).toBeHidden();
+    if (role === 'incharge') await page.getByRole('button', { name: 'Total 1' }).click();
+    await expect(page.getByRole('row', { name: /Test Applicant.*APPROVED/i })).toBeVisible();
+    expect(approvals).toBe(1);
+    expect(applicationReads).toBe(readsBeforeApproval);
   });
 
   test(`${role} can view a bus pass while its photo loads`, async ({ page }) => {
@@ -92,7 +113,9 @@ for (const role of ['admin', 'incharge']) {
     }, role);
     const application = { id: 12, rollNumber: 'TEST001', studentName: 'Test Student', status: 'PENDING' };
     let rejections = 0;
-    await page.route(`**/api/${role}/**`, route => {
+    let releaseRejection;
+    const rejectionGate = new Promise(resolve => { releaseRejection = resolve; });
+    await page.route(`**/api/${role}/**`, async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/academic-years')) return route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] });
       if (path.endsWith('/applications')) return route.fulfill({ json: [application] });
@@ -100,8 +123,8 @@ for (const role of ['admin', 'incharge']) {
         expect(route.request().method()).toBe('PUT');
         expect(route.request().postDataJSON()).toEqual({ remarks: 'Example reason', confirmation: 'Reject TEST001' });
         rejections++;
-        application.status = 'REJECTED';
-        return route.fulfill({ json: application });
+        await rejectionGate;
+        return route.fulfill({ json: { ...application, status: 'REJECTED' } });
       }
       return route.fulfill({ json: {} });
     });
@@ -112,7 +135,14 @@ for (const role of ['admin', 'incharge']) {
     const confirm = dialog.getByRole('button', { name: 'Confirm', exact: true });
     await expect(confirm).toBeDisabled();
     await dialog.getByRole('textbox', { name: 'Confirmation phrase' }).fill('Reject TEST001');
-    await confirm.click();
+    try {
+      await confirm.click();
+      await expect(dialog.getByRole('button', { name: 'Rejecting application…' })).toBeDisabled();
+      await expect(dialog.getByRole('textbox', { name: 'Rejection reason' })).toBeDisabled();
+      await dialog.locator('form').evaluate(form => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    } finally {
+      releaseRejection();
+    }
     await expect(dialog).toBeHidden();
     expect(rejections).toBe(1);
   });

@@ -5,6 +5,8 @@ import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import Modal from '../../components/common/Modal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PendingButton from '../../components/common/PendingButton';
+import usePendingAction from '../../hooks/usePendingAction';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
 import collegeTransport from '../../data/collegeTransportCatalog.json';
@@ -23,6 +25,9 @@ const BusManagementPage = () => {
   // Add/Edit Bus Modal
   const [busModalOpen, setBusModalOpen] = useState(false);
   const [editingBus, setEditingBus] = useState(null);
+  const { pending: savingBus, run: saveBus } = usePendingAction();
+  const { pending: assigning, run: saveAssignment } = usePendingAction();
+  const [unassigningBus, setUnassigningBus] = useState(null);
   const [startingPointSelection, setStartingPointSelection] = useState('');
   const [busForm, setBusForm] = useState({
     busNumber: '',
@@ -125,30 +130,32 @@ const BusManagementPage = () => {
     setBusModalOpen(true);
   };
 
-  const handleSaveBus = async (e) => {
+  const handleSaveBus = (e) => {
     e.preventDefault();
     if (!busForm.startingPoint.trim()) {
       addToast('Select or enter a starting point', 'error');
       return;
     }
-    try {
-      const request = {
-        ...busForm,
-        startingPoint: busForm.startingPoint.trim(),
-        endingPoint: busForm.endingPoint.trim()
-      };
-      if (editingBus) {
-        await api.put(`/admin/buses/${editingBus.id}`, request);
-        addToast('Bus updated successfully', 'success');
-      } else {
-        await api.post('/admin/buses', request);
-        addToast('Bus created successfully', 'success');
+    return saveBus(async () => {
+      try {
+        const request = {
+          ...busForm,
+          startingPoint: busForm.startingPoint.trim(),
+          endingPoint: busForm.endingPoint.trim()
+        };
+        if (editingBus) {
+          await api.put(`/admin/buses/${editingBus.id}`, request);
+          addToast('Bus updated successfully', 'success');
+        } else {
+          await api.post('/admin/buses', request);
+          addToast('Bus created successfully', 'success');
+        }
+        setBusModalOpen(false);
+        fetchBuses();
+      } catch (err) {
+        addToast(err.response?.data?.message || 'Failed to save bus', 'error');
       }
-      setBusModalOpen(false);
-      fetchBuses();
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to save bus', 'error');
-    }
+    });
   };
 
   const handleDeleteBus = async () => {
@@ -173,17 +180,26 @@ const BusManagementPage = () => {
     setSelectedInchargeId(bus.inchargeId ? String(bus.inchargeId) : '');
   };
 
-  const assignIncharge = async (event) => {
+  const assignIncharge = (event) => {
     event.preventDefault();
     if (!assignmentBus || !selectedInchargeId) return;
-    try { await api.put(`/admin/buses/${assignmentBus.id}/incharge`, { inchargeId: Number(selectedInchargeId) }); addToast('In-Charge assigned', 'success'); setAssignmentBus(null); await fetchBuses(); }
-    catch (err) { addToast(err.response?.data?.message || 'Assignment failed', 'error'); }
+    return saveAssignment(async () => {
+      try {
+        await api.put(`/admin/buses/${assignmentBus.id}/incharge`, { inchargeId: Number(selectedInchargeId) });
+        addToast('In-Charge assigned', 'success');
+        setAssignmentBus(null);
+        fetchBuses();
+      } catch (err) {
+        addToast(err.response?.data?.message || 'Assignment failed', 'error');
+      }
+    });
   };
 
-  const unassignIncharge = async (bus) => {
-    if (!window.confirm(`Remove the current In-Charge from ${bus.busNumber}?`)) return;
-    try { await api.delete(`/admin/buses/${bus.id}/incharge`); addToast('In-Charge unassigned', 'success'); fetchBuses(); }
-    catch (err) { addToast(err.response?.data?.message || 'Unassignment failed', 'error'); }
+  const unassignIncharge = async () => {
+    await api.delete(`/admin/buses/${unassigningBus.id}/incharge`);
+    addToast('In-Charge unassigned', 'success');
+    setUnassigningBus(null);
+    fetchBuses();
   };
 
   const columns = [
@@ -207,7 +223,7 @@ const BusManagementPage = () => {
             <Edit2 size={16} />
           </button>
           <button onClick={() => openAssignment(row)} className="text-xs text-blue-700 hover:underline">{row.inchargeName ? 'Change' : 'Assign'}</button>
-          {row.inchargeName && <button onClick={() => unassignIncharge(row)} className="text-xs text-red-600 hover:underline">Unassign</button>}
+          {row.inchargeName && <button type="button" onClick={() => setUnassigningBus(row)} className="text-xs text-red-600 hover:underline">Unassign</button>}
           <button onClick={() => { setBusToDelete(row); setConfirmOpen(true); }} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Deactivate Bus">
             <Trash2 size={16} />
           </button>
@@ -274,81 +290,83 @@ const BusManagementPage = () => {
           {key:'status', label:'Status', render: row => <StatusBadge status={row.status} />}
         ]} />
       </Modal>
-      <Modal isOpen={busModalOpen} onClose={() => setBusModalOpen(false)} title={editingBus ? 'Edit Bus' : 'Add New Bus'}>
+      <Modal isOpen={busModalOpen} onClose={savingBus ? undefined : () => setBusModalOpen(false)} title={editingBus ? 'Edit Bus' : 'Add New Bus'}>
         <form onSubmit={handleSaveBus} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bus Registration / Number *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. AP 16 TX 1234 / Bus 12"
-              className="input-field"
-              value={busForm.busNumber}
-              onChange={(e) => setBusForm({ ...busForm, busNumber: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <fieldset disabled={savingBus} className="min-w-0 space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Total Seats *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bus Registration / Number *</label>
               <input
-                type="number"
-                min="10"
-                max="100"
+                type="text"
                 required
+                placeholder="e.g. AP 16 TX 1234 / Bus 12"
                 className="input-field"
-                value={busForm.totalSeats}
-                onChange={(e) => setBusForm({ ...busForm, totalSeats: parseInt(e.target.value) || 0 })}
+                value={busForm.busNumber}
+                onChange={(e) => setBusForm({ ...busForm, busNumber: e.target.value })}
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Total Seats *</label>
+                <input
+                  type="number"
+                  min="10"
+                  max="100"
+                  required
+                  className="input-field"
+                  value={busForm.totalSeats}
+                  onChange={(e) => setBusForm({ ...busForm, totalSeats: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Starting Point *</label>
+                <select
+                  className="input-field"
+                  required
+                  value={startingPointSelection}
+                  onChange={(e) => {
+                    const selection = e.target.value;
+                    setStartingPointSelection(selection);
+                    setBusForm({ ...busForm, startingPoint: selection === 'NEW' ? '' : selection });
+                  }}
+                >
+                  <option value="">Select a starting point</option>
+                  {existingStartingPoints.map((point) => (
+                    <option key={point.toLowerCase()} value={point}>{point}</option>
+                  ))}
+                  <option value="NEW">+ Add new boarding point</option>
+                </select>
+                {startingPointSelection === 'NEW' && (
+                  <input
+                    type="text"
+                    placeholder="Enter new boarding point"
+                    className="input-field mt-2"
+                    required
+                    maxLength={255}
+                    autoFocus
+                    value={busForm.startingPoint}
+                    onChange={(e) => setBusForm({ ...busForm, startingPoint: e.target.value })}
+                  />
+                )}
+              </div>
+            </div>
+
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Starting Point *</label>
-              <select
+              <label className="block text-sm font-medium text-gray-700 mb-1">Destination / Ending Point *</label>
+              <input
+                type="text"
+                placeholder="e.g. LBRCE Campus, Mylavaram"
                 className="input-field"
                 required
-                value={startingPointSelection}
-                onChange={(e) => {
-                  const selection = e.target.value;
-                  setStartingPointSelection(selection);
-                  setBusForm({ ...busForm, startingPoint: selection === 'NEW' ? '' : selection });
-                }}
-              >
-                <option value="">Select a starting point</option>
-                {existingStartingPoints.map((point) => (
-                  <option key={point.toLowerCase()} value={point}>{point}</option>
-                ))}
-                <option value="NEW">+ Add new boarding point</option>
-              </select>
-              {startingPointSelection === 'NEW' && (
-                <input
-                  type="text"
-                  placeholder="Enter new boarding point"
-                  className="input-field mt-2"
-                  required
-                  maxLength={255}
-                  autoFocus
-                  value={busForm.startingPoint}
-                  onChange={(e) => setBusForm({ ...busForm, startingPoint: e.target.value })}
-                />
-              )}
+                value={busForm.endingPoint}
+                onChange={(e) => setBusForm({ ...busForm, endingPoint: e.target.value })}
+              />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Destination / Ending Point *</label>
-            <input
-              type="text"
-              placeholder="e.g. LBRCE Campus, Mylavaram"
-              className="input-field"
-              required
-              value={busForm.endingPoint}
-              onChange={(e) => setBusForm({ ...busForm, endingPoint: e.target.value })}
-            />
-          </div>
-
+          </fieldset>
           <div className="flex justify-end gap-3 mt-6">
-            <button type="button" onClick={() => setBusModalOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">{editingBus ? 'Save Changes' : 'Create Bus'}</button>
+            <button type="button" disabled={savingBus} onClick={() => setBusModalOpen(false)} className="btn-secondary">Cancel</button>
+            <PendingButton type="submit" pending={savingBus} pendingText="Saving bus…">{editingBus ? 'Save Changes' : 'Create Bus'}</PendingButton>
           </div>
         </form>
       </Modal>
@@ -357,17 +375,23 @@ const BusManagementPage = () => {
       <ConfirmDialog
         isOpen={confirmOpen}
         title="Deactivate Bus"
+        pendingText="Deactivating bus…"
         message={`Are you sure you want to deactivate bus ${busToDelete?.busNumber}?`}
         onConfirm={handleDeleteBus}
         onCancel={() => setConfirmOpen(false)}
       />
 
-      <Modal isOpen={Boolean(assignmentBus)} onClose={() => setAssignmentBus(null)} title="Assign In-Charge">
+      {unassigningBus && <ConfirmDialog isOpen title="Unassign In-Charge"
+        message={`Remove the current In-Charge from ${unassigningBus.busNumber}?`}
+        confirmText="Unassign" pendingText="Unassigning in-charge…"
+        onConfirm={unassignIncharge} onCancel={() => setUnassigningBus(null)} />}
+
+      <Modal isOpen={Boolean(assignmentBus)} onClose={assigning ? undefined : () => setAssignmentBus(null)} title="Assign In-Charge">
         <form onSubmit={assignIncharge} className="space-y-4">
           <p className="text-sm text-gray-600">Select an active In-charge for <strong>{assignmentBus?.busNumber}</strong>.</p>
           <div>
             <label htmlFor="inchargeAssignment" className="block text-sm font-medium text-gray-700 mb-1">In-Charge *</label>
-            <select id="inchargeAssignment" required className="input-field" value={selectedInchargeId} onChange={(event) => setSelectedInchargeId(event.target.value)}>
+            <select id="inchargeAssignment" required disabled={assigning} className="input-field" value={selectedInchargeId} onChange={(event) => setSelectedInchargeId(event.target.value)}>
               <option value="">Select In-Charge</option>
               {incharges.map((incharge) => {
                 const count = assignmentsByIncharge.get(incharge.id) || 0;
@@ -381,8 +405,8 @@ const BusManagementPage = () => {
             <p className="mt-1 text-xs text-gray-500">An In-charge already assigned to another bus is shown but cannot be selected.</p>
           </div>
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setAssignmentBus(null)} className="btn-secondary">Cancel</button>
-            <button type="submit" disabled={!selectedInchargeId} className="btn-primary disabled:opacity-50">Assign In-Charge</button>
+            <button type="button" disabled={assigning} onClick={() => setAssignmentBus(null)} className="btn-secondary">Cancel</button>
+            <PendingButton type="submit" pending={assigning} pendingText="Assigning in-charge…" disabled={!selectedInchargeId}>Assign In-Charge</PendingButton>
           </div>
         </form>
       </Modal>

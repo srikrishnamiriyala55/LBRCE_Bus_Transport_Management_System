@@ -207,6 +207,7 @@ const TransferManagementPage = () => {
         onConfirm={handleAction} 
         confirmationPhrase={actionType === 'REJECT' ? (currentTransfer?.studentRollNumber ? `Reject ${currentTransfer.studentRollNumber}` : '') : undefined}
         confirmDisabled={actionType === 'REJECT' && !remarks.trim()}
+        pendingText={actionType === 'APPROVE' ? 'Approving transfer…' : 'Rejecting transfer…'}
         title={`${actionType === 'APPROVE' ? 'Approve' : 'Reject'} Transfer`} 
         message={<div><p>Are you sure you want to {actionType.toLowerCase()} this transfer request?</p>{actionType==='REJECT'&&<textarea className="input-field mt-3" maxLength="500" required placeholder="Rejection reason" value={remarks} onChange={e=>setRemarks(e.target.value)}/>}</div>}
       />

@@ -1,15 +1,17 @@
 import StudyFilters from '../../components/common/StudyFilters';
 import SearchField from '../../components/common/SearchField';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Eye, Edit2, Trash2 } from 'lucide-react';
+import { Eye, Edit2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import Modal from '../../components/common/Modal';
+import PendingButton from '../../components/common/PendingButton';
 import StudentApplicationDetailModal from '../../components/applications/StudentApplicationDetailModal';
 import { useToast } from '../../components/common/Toast';
+import usePendingAction from '../../hooks/usePendingAction';
 
 const detail = (label, value) => (
   <div>
@@ -48,6 +50,9 @@ export default function AdminApplicationsPage() {
   const [viewing, setViewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ busId: '', boardingPointId: '', remarks: '' });
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [loadingPoints, setLoadingPoints] = useState(false);
+  const { pending: saving, run: saveApplication } = usePendingAction();
   const [summary, setSummary] = useState({});
   const [academicYears, setAcademicYears] = useState([]);
   const [academicYearId, setAcademicYearId] = useState('');
@@ -148,79 +153,98 @@ export default function AdminApplicationsPage() {
     setDialog(true);
   };
 
-  const decide = async (confirmation) => {
-    try {
-      if (action === 'APPROVE') await api.put(`/admin/applications/${current.id}/approve`);
-      else await api.put(`/admin/applications/${current.id}/reject`, { remarks: remarks.trim(), confirmation });
-      addToast(action === 'APPROVE' ? 'Application approved' : 'Application rejected', 'success');
-      setDialog(false);
-      setSummaryRevision(n => n + 1);
-      setCurrent(null);
-      load(new AbortController().signal);
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Action failed', 'error');
-    }
-  };
-
-  const openEdit = async (row) => {
-    try {
-      const [busOptions, boardingPoints] = await Promise.all([
-        buses.length ? Promise.resolve(buses) : api.get('/admin/buses').then(response => response.data || []),
-        api.get(`/admin/buses/${row.busId}/boarding-points`).then(response => response.data || []),
-      ]);
-      setBuses(busOptions);
-      setPoints(boardingPoints.filter((point) => point.status === 'ACTIVE'));
-      setEditing(row);
-      setForm({ busId: String(row.busId), boardingPointId: String(row.boardingPointId), remarks: row.remarks || '' });
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Unable to load bus application options', 'error');
-    }
-  };
-
-  const changeBus = async (value) => {
-    setForm((previous) => ({ ...previous, busId: value, boardingPointId: '' }));
-    if (!value) { setPoints([]); return; }
-    try {
-      const response = await api.get(`/admin/buses/${value}/boarding-points`);
-      setPoints((response.data || []).filter((point) => point.status === 'ACTIVE'));
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Unable to load boarding points', 'error');
-    }
-  };
-
-  const saveEdit = async (event) => {
-    event.preventDefault();
-    if (!form.remarks.trim()) {
-      addToast('Remarks are required', 'error');
+  const updateSavedRow = (id, updated) => {
+    // A status change can affect text search and shift the offsets of a filtered list.
+    const stillMatches = !status || status === updated?.status;
+    if (updated?.id !== id || !updated.status || debouncedSearch.trim() || loadingMore || (!stillMatches && nextOffset)) {
+      load();
       return;
     }
-    try {
-      await api.put(`/admin/applications/${editing.id}`, {
-        busId: Number(form.busId), boardingPointId: Number(form.boardingPointId), remarks: form.remarks.trim(),
-      });
-      addToast('Application updated', 'success');
-      setEditing(null);
-      load(new AbortController().signal);
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Application update failed', 'error');
-    }
+    setRows(previous => stillMatches
+      ? previous.map(row => row.id === id ? { ...row, ...updated } : row)
+      : previous.filter(row => row.id !== id));
   };
 
-  const remove = async (row) => {
-    if (!window.confirm(`Cancel the application for ${row.rollNumber} and ${row.busNumber}? The historical record will be retained.`)) return;
-    try {
-      await api.delete(`/admin/applications/${row.id}`);
-      setSummaryRevision(n => n + 1);
-      addToast('Application cancelled; historical record retained', 'success');
-      load(new AbortController().signal);
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Application deletion failed', 'error');
-    }
+  const decide = async (confirmation) => {
+    const { data } = action === 'APPROVE'
+      ? await api.put(`/admin/applications/${current.id}/approve`)
+      : await api.put(`/admin/applications/${current.id}/reject`, { remarks: remarks.trim(), confirmation });
+    updateSavedRow(current.id, data);
+    addToast(action === 'APPROVE' ? 'Application approved' : 'Application rejected', 'success');
+    setDialog(false);
+    setSummaryRevision(n => n + 1);
+    setCurrent(null);
+  };
+
+  const openEdit = (row) => {
+    setEditing(row);
+    setPoints([]);
+    setLoadingOptions(!buses.length);
+    setLoadingPoints(true);
+    setForm({ busId: String(row.busId), boardingPointId: String(row.boardingPointId), remarks: row.remarks || '' });
+  };
+
+  useEffect(() => {
+    if (!editing || buses.length) return;
+    const controller = new AbortController();
+    api.get('/admin/buses', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) {
+          setBuses(data || []);
+          setLoadingOptions(false);
+        }
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          addToast(error.response?.data?.message || 'Unable to load buses', 'error');
+          setLoadingOptions(false);
+        }
+      });
+    return () => controller.abort();
+  }, [editing, buses.length, addToast]);
+
+  useEffect(() => {
+    if (!editing || !form.busId) return;
+    const controller = new AbortController();
+    api.get(`/admin/buses/${form.busId}/boarding-points`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setPoints((data || []).filter(point => point.status === 'ACTIVE'));
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) addToast(error.response?.data?.message || 'Unable to load boarding points', 'error');
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoadingPoints(false); });
+    return () => controller.abort();
+  }, [editing, form.busId, addToast]);
+
+  const changeBus = (value) => {
+    setPoints([]);
+    setLoadingPoints(Boolean(value));
+    setForm(previous => ({ ...previous, busId: value, boardingPointId: '' }));
+  };
+
+  const canSaveEdit = Boolean(editing && !loadingOptions && !loadingPoints && form.remarks.trim()
+    && buses.some(bus => bus.status === 'ACTIVE' && String(bus.id) === form.busId)
+    && points.some(point => String(point.id) === form.boardingPointId));
+
+  const saveEdit = (event) => {
+    event.preventDefault();
+    if (!canSaveEdit) return;
+    return saveApplication(async () => {
+      try {
+        const { data } = await api.put(`/admin/applications/${editing.id}`, {
+          busId: Number(form.busId), boardingPointId: Number(form.boardingPointId), remarks: form.remarks.trim(),
+        });
+        updateSavedRow(editing.id, data);
+        addToast('Application updated', 'success');
+        setEditing(null);
+      } catch (error) {
+        addToast(error.response?.data?.message || 'Application update failed', 'error');
+      }
+    });
   };
 
   const editable = (row) => ['PENDING', 'UNDER_REVIEW'].includes(row.status);
-  const deletable = (row) => row.status !== 'APPROVED';
-  const formatDateTime = (value) => value ? new Date(value).toLocaleString() : '—';
 
   const columns = [
     { key: 'appliedAt', label: 'Date', render: (row) => new Date(row.appliedAt).toLocaleDateString() },
@@ -238,7 +262,6 @@ export default function AdminApplicationsPage() {
             <button type="button" onClick={() => openDecision(row, 'REJECT')} className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700">Reject</button>
             <button type="button" onClick={() => openEdit(row)} className="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700"><Edit2 size={14} /> Edit</button>
           </>}
-          {deletable(row) && <button type="button" onClick={() => remove(row)} className="inline-flex items-center gap-1 rounded bg-red-50 px-2 py-1 text-xs font-medium text-red-700"><Trash2 size={14} /> Cancel</button>}
           {row.status === 'APPROVED' && <span title="Linked to active transport records" className="rounded bg-gray-100 px-2 py-1 text-xs text-gray-500">Allocated · Locked</span>}
         </div>
       )
@@ -315,6 +338,7 @@ export default function AdminApplicationsPage() {
       message={<div className="space-y-3"><p>Confirm {action.toLowerCase()} for {current?.rollNumber || 'this student'}?</p>{action === 'REJECT' && <textarea aria-label="Rejection reason" maxLength="500" className="input-field" placeholder="Enter rejection reason" value={remarks} onChange={(event) => setRemarks(event.target.value)} />}</div>}
       confirmationPhrase={action === 'REJECT' ? (current?.rollNumber ? `Reject ${current.rollNumber}` : '') : undefined}
       confirmDisabled={action === 'REJECT' && !remarks.trim()}
+      pendingText={action === 'APPROVE' ? 'Approving application…' : 'Rejecting application…'}
       onConfirm={decide}
       onCancel={() => setDialog(false)}
     />
@@ -326,38 +350,40 @@ export default function AdminApplicationsPage() {
       role="admin"
       onApprove={(app) => openDecision(app, 'APPROVE')}
       onReject={(app) => openDecision(app, 'REJECT')}
-      onEdit={(app) => { setViewing(null); openEdit(app); }}
+      onEdit={openEdit}
     />
 
-    <Modal isOpen={Boolean(editing)} onClose={() => setEditing(null)} title="Edit Bus Application">
+    <Modal isOpen={Boolean(editing)} onClose={saving ? undefined : () => setEditing(null)} title="Edit Bus Application">
       <form onSubmit={saveEdit} className="space-y-4">
-        <label className="block text-sm font-medium">
-          Bus *
-          <select required className="input-field mt-1" value={form.busId} onChange={event => changeBus(event.target.value)}>
-            <option value="">Select bus</option>
-            {buses.filter(bus => bus.status === 'ACTIVE').map(bus => (
-              <option key={bus.id} value={bus.id}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium">
-          Boarding Point *
-          <select required className="input-field mt-1" value={form.boardingPointId}
-            onChange={event => setForm({ ...form, boardingPointId: event.target.value })}>
-            <option value="">Select point</option>
-            {points.map(point => (
-              <option key={point.id} value={point.id}>{point.stationName} — ₹{point.feeAmount}</option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm font-medium">
-          Remarks *
-          <textarea required maxLength={500} className="input-field mt-1" value={form.remarks}
-            onChange={event => setForm({ ...form, remarks: event.target.value })} />
-        </label>
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
+          <label className="block text-sm font-medium">
+            Bus *
+            <select required disabled={loadingOptions || !buses.length} className="input-field mt-1" value={form.busId} onChange={event => changeBus(event.target.value)}>
+              <option value="">{loadingOptions ? 'Loading buses…' : 'Select bus'}</option>
+              {buses.filter(bus => bus.status === 'ACTIVE').map(bus => (
+                <option key={bus.id} value={bus.id}>{bus.busNumber} — {bus.startingPoint} to {bus.endingPoint}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-medium">
+            Boarding Point *
+            <select required disabled={loadingPoints || !points.length} className="input-field mt-1" value={form.boardingPointId}
+              onChange={event => setForm({ ...form, boardingPointId: event.target.value })}>
+              <option value="">{loadingPoints ? 'Loading boarding points…' : 'Select point'}</option>
+              {points.map(point => (
+                <option key={point.id} value={point.id}>{point.stationName} — ₹{point.feeAmount}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-medium">
+            Remarks *
+            <textarea required maxLength={500} className="input-field mt-1" value={form.remarks}
+              onChange={event => setForm({ ...form, remarks: event.target.value })} />
+          </label>
+        </fieldset>
         <div className="flex justify-end gap-3">
-          <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
-          <button type="submit" className="btn-primary">Save Changes</button>
+          <button type="button" disabled={saving} className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          <PendingButton type="submit" pending={saving} pendingText="Saving application…" disabled={!canSaveEdit}>Save Changes</PendingButton>
         </div>
       </form>
     </Modal>

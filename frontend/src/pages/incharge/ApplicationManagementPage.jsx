@@ -6,6 +6,7 @@ import DataTable from '../../components/common/DataTable';
 import StudyFilters from '../../components/common/StudyFilters';
 import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PendingButton from '../../components/common/PendingButton';
 import StudentApplicationDetailModal from '../../components/applications/StudentApplicationDetailModal';
 import { useToast } from '../../components/common/Toast';
 
@@ -100,25 +101,29 @@ export default function ApplicationManagementPage() {
     }
   };
 
-  const filtered = useMemo(() => applications.filter((row) => {
-    const point = row.boardingPoint?.stationName || row.boardingPointName || '';
-    const haystack = [row.studentName, row.rollNumber, row.busNumber, point, row.academicYear, row.status].join(' ').toLowerCase();
-    return (!filters.search || haystack.includes(filters.search.toLowerCase()))
-      && (!filters.status || row.status === filters.status)
-      && (!filters.boardingPoint || point.toLowerCase().includes(filters.boardingPoint.toLowerCase()));
-  }), [applications, filters]);
+  const filtered = useMemo(() => {
+    const term = filters.search.trim().toLowerCase();
+    const stopTerm = filters.boardingPoint.trim().toLowerCase();
+    return applications.filter(row => {
+      if (filters.status && row.status !== filters.status) return false;
+      const point = row.boardingPoint?.stationName || row.boardingPointName || '';
+      if (stopTerm && !point.toLowerCase().includes(stopTerm)) return false;
+      return !term || [row.studentName, row.rollNumber, row.busNumber, point, row.academicYear, row.status]
+        .join(' ').toLowerCase().includes(term);
+    });
+  }, [applications, filters]);
 
   const decide = async (confirmation) => {
-    if (actionType === 'REJECT' && !remarks.trim()) { addToast('A rejection reason is required', 'error'); return; }
-    try {
-      if (actionType === 'APPROVE') await api.put(`/incharge/applications/${currentApp.id}/approve`);
-      else await api.put(`/incharge/applications/${currentApp.id}/reject`, { remarks: remarks.trim(), confirmation });
-      addToast(`Application ${actionType.toLowerCase()}d successfully`, 'success');
-      setDialogOpen(false);
+    const { data } = actionType === 'APPROVE'
+      ? await api.put(`/incharge/applications/${currentApp.id}/approve`)
+      : await api.put(`/incharge/applications/${currentApp.id}/reject`, { remarks: remarks.trim(), confirmation });
+    if (data?.id === currentApp.id && data.status) {
+      setApplications(previous => previous.map(row => row.id === data.id ? { ...row, ...data } : row));
+    } else {
       setRevision(value => value + 1);
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Action failed', 'error');
     }
+    addToast(actionType === 'APPROVE' ? 'Application approved' : 'Application rejected', 'success');
+    setDialogOpen(false);
   };
 
   const actionable = (row) => ['PENDING', 'UNDER_REVIEW'].includes(row.status);
@@ -178,7 +183,8 @@ export default function ApplicationManagementPage() {
           <h2 className="text-xl font-bold">Manage Applications</h2>
           <p className="text-sm text-gray-500">{filtered.length} matching application(s)</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={() => setRevision(value => value + 1)}>Refresh</button>
+        <PendingButton className="btn-secondary" pending={loading} pendingText="Loading applications…"
+          onClick={() => setRevision(value => value + 1)}>Refresh</PendingButton>
       </div>
 
       {/* Clickable summary chips */}
@@ -246,6 +252,7 @@ export default function ApplicationManagementPage() {
         onConfirm={decide}
         confirmationPhrase={actionType === 'REJECT' ? (currentApp?.rollNumber ? `Reject ${currentApp.rollNumber}` : '') : undefined}
         confirmDisabled={actionType === 'REJECT' && !remarks.trim()}
+        pendingText={actionType === 'APPROVE' ? 'Approving application…' : 'Rejecting application…'}
         title={`${actionType === 'APPROVE' ? 'Approve' : 'Reject'} Application`}
         message={
           <div className="space-y-3">

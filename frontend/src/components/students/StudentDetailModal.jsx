@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Modal from '../common/Modal';
 import StatusBadge from '../common/StatusBadge';
 import LoadingSpinner from '../common/LoadingSpinner';
+import PaymentReceiptButton from '../payments/PaymentReceiptButton';
 import api from '../../utils/axios';
 import { formatINR } from '../../utils/currency';
 import { downloadCompleteStudentHistoryPdf } from '../../utils/studentHistoryPdf';
@@ -325,7 +326,18 @@ export default function StudentDetailModal({ isOpen, onClose, studentId, initial
               <HistoryCards rows={applications} empty="No applications for this academic year" render={(a) => <><b>{a.busNumber || '—'} · {a.boardingPointName || '—'}</b><span>{a.startingPoint || '—'} → {a.endingPoint || '—'} · Applied: {formatDate(a.appliedAt)} · {a.status || '—'}</span></>} />
             )}
             {activeTab === 'payments' && (
-              <div className="space-y-4"><FeeSummary summary={feeSummary}/><HistoryCards rows={payments} empty="No payments for this academic year" render={(p) => <><b>{formatINR(p.amount)} · {p.orderId || 'No receipt ID'}</b><span>{p.status || '—'} · Paid: {formatDate(p.paidAt || p.createdAt)}</span></>} /></div>
+              <div className="space-y-4">
+                <FeeSummary summary={feeSummary} />
+                <HistoryCards rows={payments} empty="No payments for this academic year" render={payment => (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-col">
+                      <b>{formatINR(payment.amount)} · {payment.orderId || 'No receipt ID'}</b>
+                      <span>{payment.status || '—'} · {formatDate(payment.paidAt || payment.createdAt)}</span>
+                    </div>
+                    <PaymentReceiptButton payment={payment} portal="admin" />
+                  </div>
+                )} />
+              </div>
             )}
 
             {/* Tab 3: Fees */}

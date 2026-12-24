@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Edit2, Filter, MapPin, Plus, RotateCcw, Save, Trash
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import Modal from '../../components/common/Modal';
+import PendingButton from '../../components/common/PendingButton';
+import usePendingAction from '../../hooks/usePendingAction';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
@@ -19,7 +21,8 @@ export default function BoardingPointManagementPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [manageBusId, setManageBusId] = useState('');
-  const [reordering, setReordering] = useState(false);
+  const { pending: reordering, run: updateOrder } = usePendingAction();
+  const { pending: saving, run: savePoint } = usePendingAction();
   const [orderDraft, setOrderDraft] = useState([]);
   const [orderChanged, setOrderChanged] = useState(false);
   const [form, setForm] = useState({ busId: '', pointSelection: '', stationName: '', feeAmount: '', orderIndex: 0 });
@@ -110,35 +113,40 @@ export default function BoardingPointManagementPage() {
     setOrderChanged(true);
   };
 
-  const saveOrder = async () => {
-    if (!orderChanged || reordering) return;
-    setReordering(true);
-    try {
-      const response = await api.put(`/admin/buses/${manageBusId}/boarding-points/order`, {
-        boardingPointIds: orderDraft
-      });
-      const updated = new Map(response.data.map(point => [point.id, point]));
-      setPoints(current => current.map(point => updated.get(point.id) || point));
-      setOrderChanged(false);
-      addToast('Boarding-point order updated', 'success');
-    } catch (error) {
-      addToast(error.response?.data?.message || 'Failed to update boarding-point order', 'error');
-      load();
-    } finally { setReordering(false); }
+  const saveOrder = () => {
+    if (!orderChanged) return;
+    return updateOrder(async () => {
+      try {
+        const response = await api.put(`/admin/buses/${manageBusId}/boarding-points/order`, {
+          boardingPointIds: orderDraft
+        });
+        const updated = new Map(response.data.map(point => [point.id, point]));
+        setPoints(current => current.map(point => updated.get(point.id) || point));
+        setOrderChanged(false);
+        addToast('Boarding-point order updated', 'success');
+      } catch (error) {
+        addToast(error.response?.data?.message || 'Failed to update boarding-point order', 'error');
+        load();
+      }
+    });
   };
 
-  const save = async event => {
+  const save = event => {
     event.preventDefault();
-    const payload = { busId:Number(form.busId), feeAmount:Number(form.feeAmount), orderIndex:Number(form.orderIndex || 0) };
-    if (editing || form.pointSelection === 'NEW') payload.stationName = form.stationName.trim();
-    else payload.existingPointId = Number(form.pointSelection);
-    try {
-      if (editing) await api.put(`/admin/boarding-points/${editing.id}`, { stationName:payload.stationName, feeAmount:payload.feeAmount, orderIndex:payload.orderIndex });
-      else await api.post('/admin/boarding-points', payload);
-      addToast(`Boarding point ${editing ? 'updated' : 'added'} successfully`, 'success');
-      setModalOpen(false);
-      load();
-    } catch (error) { addToast(error.response?.data?.message || 'Failed to save boarding point', 'error'); }
+    return savePoint(async () => {
+      const payload = { busId:Number(form.busId), feeAmount:Number(form.feeAmount), orderIndex:Number(form.orderIndex || 0) };
+      if (editing || form.pointSelection === 'NEW') payload.stationName = form.stationName.trim();
+      else payload.existingPointId = Number(form.pointSelection);
+      try {
+        if (editing) await api.put(`/admin/boarding-points/${editing.id}`, { stationName:payload.stationName, feeAmount:payload.feeAmount, orderIndex:payload.orderIndex });
+        else await api.post('/admin/boarding-points', payload);
+        addToast(`Boarding point ${editing ? 'updated' : 'added'} successfully`, 'success');
+        setModalOpen(false);
+        load();
+      } catch (error) {
+        addToast(error.response?.data?.message || 'Failed to save boarding point', 'error');
+      }
+    });
   };
 
   const selectBoardingPoint = (value) => {
@@ -198,7 +206,8 @@ export default function BoardingPointManagementPage() {
         <p className="text-sm text-blue-900"><strong>Travel sequence:</strong> the top point is order 0. Move points as many times as needed, then click <strong>Save Order</strong>.</p>
         <div className="flex shrink-0 gap-2">
           <button type="button" disabled={!orderChanged || reordering} onClick={() => { setOrderDraft(orderedPoints.map(point => point.id)); setOrderChanged(false); }} className="btn-secondary flex items-center gap-2 disabled:opacity-40"><RotateCcw size={16}/> Reset</button>
-          <button type="button" disabled={!orderChanged || reordering} onClick={saveOrder} className="btn-primary flex items-center gap-2 disabled:opacity-40"><Save size={16}/> {reordering ? 'Saving...' : 'Save Order'}</button>
+          <PendingButton pending={reordering} pendingText="Saving stop order…" disabled={!orderChanged}
+            onClick={saveOrder} className="btn-primary flex items-center gap-2"><Save size={16} /> Save Order</PendingButton>
         </div>
       </div>
       <div className="divide-y rounded-lg border">
@@ -238,16 +247,21 @@ export default function BoardingPointManagementPage() {
     </div>
     </>}
 
-    <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Boarding Point & Fee' : 'Add Boarding Point'}>
+    <Modal isOpen={modalOpen} onClose={saving ? undefined : () => setModalOpen(false)} title={editing ? 'Edit Boarding Point & Fee' : 'Add Boarding Point'}>
       <form onSubmit={save} className="space-y-4">
-        <label className="block text-sm font-medium">Bus *<select required disabled={!!editing} className="input-field mt-1 disabled:bg-gray-100" value={form.busId} onChange={e => { const busId=e.target.value; setForm({...form,busId,pointSelection:'',stationName:'',feeAmount:'',orderIndex:points.filter(point => point.busId === Number(busId)).length}); }}><option value="">Select bus</option>{buses.map(bus => <option key={bus.id} value={bus.id}>{bus.busNumber} - {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label>
-        {editing ? <label className="block text-sm font-medium">Boarding Point *<input required maxLength="255" className="input-field mt-1" value={form.stationName} onChange={e => setForm({...form,stationName:e.target.value})}/></label> : <>
-          <label className="block text-sm font-medium">Boarding Point *<select required disabled={!form.busId} className="input-field mt-1 disabled:bg-gray-100" value={form.pointSelection} onChange={e => selectBoardingPoint(e.target.value)}><option value="">Select available point</option>{availablePoints.map(point => <option key={point.id} value={point.id}>{point.stationName} — ₹{Number(point.feeAmount || 0).toLocaleString('en-IN')}</option>)}<option value="NEW">＋ Add new boarding point</option></select></label>
-          {form.pointSelection === 'NEW' && <label className="block text-sm font-medium">New Boarding Point Name *<input required maxLength="255" className="input-field mt-1" placeholder="Enter a unique point name" value={form.stationName} onChange={e => setForm({...form,stationName:e.target.value})}/><span className="mt-1 block text-xs text-gray-500">If this name already exists, select it from the dropdown instead.</span></label>}
-        </>}
-        <label className="block text-sm font-medium">Annual Fee (₹) *<input required type="number" min="1" className="input-field mt-1" value={form.feeAmount} onChange={e => setForm({...form,feeAmount:e.target.value})}/><span className="mt-1 block text-xs text-gray-500">Existing-point fees are filled automatically and can be changed for this bus.</span></label>
-        <p className="text-xs text-gray-500">Fee changes apply to new applications. Existing approved fee records retain their recorded amount.</p>
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3"><button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button><button className="btn-primary">{editing ? 'Save Changes' : 'Add Point'}</button></div>
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
+          <label className="block text-sm font-medium">Bus *<select required disabled={!!editing} className="input-field mt-1 disabled:bg-gray-100" value={form.busId} onChange={e => { const busId=e.target.value; setForm({...form,busId,pointSelection:'',stationName:'',feeAmount:'',orderIndex:points.filter(point => point.busId === Number(busId)).length}); }}><option value="">Select bus</option>{buses.map(bus => <option key={bus.id} value={bus.id}>{bus.busNumber} - {bus.startingPoint} to {bus.endingPoint}</option>)}</select></label>
+          {editing ? <label className="block text-sm font-medium">Boarding Point *<input required maxLength="255" className="input-field mt-1" value={form.stationName} onChange={e => setForm({...form,stationName:e.target.value})}/></label> : <>
+            <label className="block text-sm font-medium">Boarding Point *<select required disabled={!form.busId} className="input-field mt-1 disabled:bg-gray-100" value={form.pointSelection} onChange={e => selectBoardingPoint(e.target.value)}><option value="">Select available point</option>{availablePoints.map(point => <option key={point.id} value={point.id}>{point.stationName} — ₹{Number(point.feeAmount || 0).toLocaleString('en-IN')}</option>)}<option value="NEW">＋ Add new boarding point</option></select></label>
+            {form.pointSelection === 'NEW' && <label className="block text-sm font-medium">New Boarding Point Name *<input required maxLength="255" className="input-field mt-1" placeholder="Enter a unique point name" value={form.stationName} onChange={e => setForm({...form,stationName:e.target.value})}/><span className="mt-1 block text-xs text-gray-500">If this name already exists, select it from the dropdown instead.</span></label>}
+          </>}
+          <label className="block text-sm font-medium">Annual Fee (₹) *<input required type="number" min="1" className="input-field mt-1" value={form.feeAmount} onChange={e => setForm({...form,feeAmount:e.target.value})}/><span className="mt-1 block text-xs text-gray-500">Existing-point fees are filled automatically and can be changed for this bus.</span></label>
+          <p className="text-xs text-gray-500">Fee changes apply to new applications. Existing approved fee records retain their recorded amount.</p>
+        </fieldset>
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+          <button type="button" disabled={saving} onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
+          <PendingButton type="submit" pending={saving} pendingText="Saving boarding point…">{editing ? 'Save Changes' : 'Add Point'}</PendingButton>
+        </div>
       </form>
     </Modal>
   </div>;

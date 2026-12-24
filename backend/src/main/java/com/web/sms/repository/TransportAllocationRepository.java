@@ -40,7 +40,6 @@ public interface TransportAllocationRepository extends JpaRepository<TransportAl
     List<TransportAllocation> findByAcademicYearIdAndStatus(Long academicYearId, EntityStatus status);
     void deleteByStudentId(Long studentId);
     Optional<TransportAllocation> findByStudentIdAndBusIdAndStatus(Long studentId,Long busId,EntityStatus status);
-    boolean existsByApplicationId(Long applicationId);
     long countByBoardingPointIdAndStatus(Long boardingPointId,EntityStatus status);
     long countByBoardingPointId(Long boardingPointId);
 }

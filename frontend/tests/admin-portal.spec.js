@@ -79,6 +79,74 @@ test('admin can view and save edits to in-charge details', async ({ page }) => {
   await expect(page.getByText('Incharge updated successfully')).toBeVisible();
 });
 
+test('a pending manual payment can only be submitted once', async ({ page }) => {
+  const fee = { id: 17, studentName: 'Test Student', rollNumber: 'STU001', totalAmount: 10000,
+    paidAmount: 0, remainingAmount: 10000, status: 'PENDING' };
+  await page.route('**/api/admin/academic-years', route =>
+    route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] }));
+  await page.route('**/api/admin/fees?*', route => route.fulfill({ json: [fee] }));
+  let completePayment;
+  const paymentGate = new Promise(resolve => { completePayment = resolve; });
+  let payments = 0;
+  await page.route('**/api/admin/fees/17/manual-payment', async route => {
+    payments++;
+    expect(route.request().postDataJSON()).toMatchObject({ amount: 250 });
+    await paymentGate;
+    return route.fulfill({ json: { id: 1, amount: 250, status: 'SUCCESS' } });
+  });
+  await page.goto('/admin/fees');
+  await page.getByRole('button', { name: 'Record Manual' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record Manual Fee Payment' });
+  const amount = dialog.getByRole('spinbutton', { name: /amount paid/i });
+  await amount.fill('250');
+  try {
+    await dialog.locator('form').evaluate(form => {
+      for (let count = 0; count < 2; count++) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await expect(dialog.getByRole('button', { name: 'Recording payment…' })).toBeDisabled();
+    await expect(amount).toBeDisabled();
+  } finally {
+    completePayment();
+  }
+  await expect(dialog).toBeHidden();
+  expect(payments).toBe(1);
+});
+
+test('admin can reject pending applications and view cancelled history', async ({ page }) => {
+  const application = { id: 12, rollNumber: 'STU001', studentName: 'First Student', status: 'PENDING' };
+  const nextApplication = { id: 13, rollNumber: 'STU002', studentName: 'Second Student', status: 'PENDING' };
+  const historicalApplication = { id: 14, rollNumber: 'STU003', studentName: 'Third Student', status: 'CANCELLED' };
+  let rejected = false;
+  await page.route('**/api/admin/academic-years', route =>
+    route.fulfill({ json: [{ id: 1, yearName: '2026-27', active: true }] }));
+  await page.route('**/api/admin/applications/summary?*', route => route.fulfill({ json: {} }));
+  await page.route('**/api/admin/applications?*', route => {
+    const status = new URL(route.request().url()).searchParams.get('status');
+    if (status === 'CANCELLED') return route.fulfill({ json: [historicalApplication] });
+    expect(status).toBe('PENDING');
+    return rejected
+      ? route.fulfill({ json: [nextApplication] })
+      : route.fulfill({ json: [application], headers: { 'x-next-offset': '1' } });
+  });
+  await page.route('**/api/admin/applications/12/reject', route => {
+    rejected = true;
+    return route.fulfill({ json: { ...application, status: 'REJECTED' } });
+  });
+  await page.goto('/admin/applications?status=PENDING');
+  await expect(page.getByRole('button', { name: 'Load more records' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /First Student/ }).getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reject', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reject Application' });
+  await dialog.getByRole('textbox', { name: 'Rejection reason' }).fill('Test reason');
+  await dialog.getByRole('textbox', { name: 'Confirmation phrase' }).fill('Reject STU001');
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(page.getByRole('row', { name: /Second Student.*PENDING/i })).toBeVisible();
+  await expect(page.getByRole('row', { name: /First Student/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Load more records' })).toHaveCount(0);
+  await page.getByTitle('Filter by Cancelled').click();
+  await expect(page.getByRole('row', { name: /Third Student.*CANCELLED/i }).getByRole('button', { name: 'View' })).toBeVisible();
+});
+
 for (const section of ['students', 'applications', 'fees', 'passes', 'transfers']) {
   test(`${section} sends department and study year with the academic year`, async ({ page }) => {
     await page.route('**/api/admin/**', route => {
@@ -264,4 +332,45 @@ test('payment CSV keeps spreadsheet-like student names as text and exports rupee
   const csv = Buffer.concat(chunks).toString('utf8');
   expect(csv).toContain('"\t+Example, ""Student"""');
   expect(csv).toContain('"200","150","50"');
+});
+
+test('admin downloads credited online and manual receipts from the ledger and student history', async ({ page }) => {
+  const student = { id: 1, name: 'Test Student', rollNumber: 'STU001', status: 'ACTIVE' };
+  const years = [{ id: 2, yearName: '2026-27', active: true }, { id: 1, yearName: '2025-26', active: false }];
+  const manual = { id: 7, rollNumber: 'STU001', transactionId: 'MANUAL-7', gatewayName: 'ADMIN_MANUAL', amount: 1000, status: 'SUCCESS' };
+  const online = { id: 8, rollNumber: 'STU001', transactionId: 'ONLINE-8', gatewayName: 'RAZORPAY', amount: 2000, status: 'SUCCESS' };
+  const failed = { ...online, id: 9, transactionId: 'FAILED-9', status: 'FAILED' };
+  await page.route('**/api/admin/academic-years', route => route.fulfill({ json: years }));
+  await page.route('**/api/admin/payments?*', route => route.fulfill({ json: [manual, online, failed] }));
+  await page.route('**/api/admin/payments/*/receipt', route => route.fulfill({
+    contentType: 'application/pdf',
+    body: '%PDF-1.4',
+  }));
+  await page.goto('/admin/payments');
+  for (const payment of [manual, online]) {
+    const row = page.getByRole('row', { name: new RegExp(payment.transactionId) });
+    const download = page.waitForEvent('download');
+    await row.getByRole('button', { name: 'Download receipt' }).click();
+    expect((await download).suggestedFilename()).toBe(`fee-receipt-BTMS-${payment.id}.pdf`);
+  }
+  await expect(page.getByRole('row', { name: /FAILED-9/ }).getByRole('button', { name: 'Download receipt' })).toHaveCount(0);
+
+  await page.route('**/api/admin/students?*', route => route.fulfill({ json: [student] }));
+  await page.route('**/api/admin/students/1/photo', route => route.fulfill({ status: 404 }));
+  await page.route('**/api/admin/students/1/transport', route => route.fulfill({ json: {
+    student,
+    history: [
+      { academicYearId: 2, academicYear: '2026-27', active: true, payments: [online] },
+      { academicYearId: 1, academicYear: '2025-26', payments: [manual, failed] },
+    ],
+  } }));
+  await page.goto('/admin/students');
+  await page.getByTitle('View student profile & transport records').click();
+  const dialog = page.getByRole('dialog', { name: 'Complete Student & Transportation Profile' });
+  await dialog.getByLabel('Academic Year').selectOption('1');
+  await dialog.getByRole('button', { name: 'Payment History (2)' }).click();
+  await expect(dialog.getByRole('button', { name: 'Download receipt' })).toHaveCount(1);
+  const receipt = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download receipt' }).click();
+  expect((await receipt).suggestedFilename()).toBe('fee-receipt-BTMS-7.pdf');
 });

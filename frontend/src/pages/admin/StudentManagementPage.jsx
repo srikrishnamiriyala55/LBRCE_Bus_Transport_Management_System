@@ -232,6 +232,7 @@ export default function StudentManagementPage() {
 
       {studentAction && (
         <ConfirmDialog isOpen title={`${studentAction.action} Student`} confirmText={studentAction.action}
+          pendingText={studentAction.action === 'Archive' ? 'Archiving student…' : 'Deactivating student…'}
           message={`${studentAction.action} ${studentAction.student.name || studentAction.student.rollNumber}? This disables sign-in and closes active transport access. Academic and payment history will be retained.`}
           confirmationPhrase={studentAction.student.rollNumber ? `${studentAction.action} ${studentAction.student.rollNumber}` : ''}
           onCancel={() => setStudentAction(null)}

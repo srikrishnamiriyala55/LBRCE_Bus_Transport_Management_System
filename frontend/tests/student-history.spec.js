@@ -23,6 +23,48 @@ test('the dashboard and student menu share one data request', async ({ page }) =
   expect(requests).toBe(1);
 });
 
+test('bus application blocks repeated submissions and enables retry after an error', async ({ page }) => {
+  await page.route('**/api/student/dashboard', route => route.fulfill({ json: { canApply: true } }));
+  await page.route('**/api/student/buses', route => route.fulfill({ json: [{ id: 1, busNumber: 'J1' }] }));
+  await page.route('**/api/student/buses/1/boarding-points', route =>
+    route.fulfill({ json: [{ id: 10, stationName: 'Test Stop', feeAmount: 10000 }] }));
+  let rejectFirst;
+  const submissionGate = new Promise(resolve => { rejectFirst = resolve; });
+  let submissions = 0;
+  const application = { id: 12, busNumber: 'J1', status: 'PENDING', boardingPointName: 'Test Stop' };
+  await page.route('**/api/student/applications*', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [application] });
+    submissions++;
+    expect(route.request().postDataJSON()).toEqual({ busId: 1, boardingPointId: 10 });
+    if (submissions === 1) {
+      await submissionGate;
+      return route.fulfill({ status: 409, json: { message: 'The bus was updated. Please try again.' } });
+    }
+    return route.fulfill({ json: application });
+  });
+  await page.goto('/student/apply');
+  const bus = page.getByLabel('Select Bus');
+  const point = page.getByLabel('Select Boarding Point');
+  await bus.selectOption('1');
+  await point.selectOption('10');
+  try {
+    await page.locator('form').evaluate(form => {
+      for (let count = 0; count < 2; count++) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await expect(page.getByRole('button', { name: 'Submitting application…' })).toBeDisabled();
+    await expect(bus).toBeDisabled();
+    await expect(point).toBeDisabled();
+  } finally {
+    rejectFirst();
+  }
+  await expect(page.getByRole('alert')).toHaveText('The bus was updated. Please try again.');
+  expect(submissions).toBe(1);
+  await expect(point).toHaveValue('10');
+  await page.getByRole('button', { name: 'Submit Application' }).click();
+  await expect(page.getByRole('row', { name: /J1.*Test Stop.*PENDING/i })).toBeVisible();
+  expect(submissions).toBe(2);
+});
+
 test('transfer selection submits only a stop from the last selected bus', async ({ page }) => {
   await page.route('**/api/student/dashboard', route => route.fulfill({ json: {
     transportationStatus: 'ALLOCATED', canTransfer: true, usedTransfersCount: 0, busNumber: 'J1',

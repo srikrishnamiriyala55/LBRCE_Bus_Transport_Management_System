@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Calendar, CheckCircle } from 'lucide-react';
+import { Plus, CheckCircle } from 'lucide-react';
 import api from '../../utils/axios';
 import DataTable from '../../components/common/DataTable';
 import Modal from '../../components/common/Modal';
+import PendingButton from '../../components/common/PendingButton';
+import usePendingAction from '../../hooks/usePendingAction';
 import StatusBadge from '../../components/common/StatusBadge';
 import { useToast } from '../../components/common/Toast';
 
@@ -10,6 +12,7 @@ const AcademicYearPage = () => {
   const [years, setYears] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const { pending: activating, run: activateYear } = usePendingAction();
   const [form, setForm] = useState({
     yearName: '',
     startDate: '',
@@ -34,17 +37,19 @@ const AcademicYearPage = () => {
     }
   };
 
-  const handleCreate = async (e) => {
+  const handleCreate = (e) => {
     e.preventDefault();
-    try {
+    return activateYear(async () => {
       if (!window.confirm('Activate this new academic year? Current allocations and passes will be archived. Every student must submit a new or renewal bus application.')) return;
-      await api.post('/admin/academic-years', form);
-      addToast('Academic year activated. Students must submit new or renewal applications.', 'success');
-      setModalOpen(false);
-      fetchYears();
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to create academic year', 'error');
-    }
+      try {
+        await api.post('/admin/academic-years', form);
+        addToast('Academic year activated. Students must submit new or renewal applications.', 'success');
+        setModalOpen(false);
+        fetchYears();
+      } catch (err) {
+        addToast(err.response?.data?.message || 'Failed to create academic year', 'error');
+      }
+    });
   };
 
   const columns = [
@@ -84,48 +89,50 @@ const AcademicYearPage = () => {
         <DataTable columns={columns} data={years} loading={loading} searchable searchPlaceholder="Search by academic year…" />
       </div>
 
-      <Modal isOpen={modalOpen} onClose={() => setModalOpen(false)} title="Create New Academic Year">
+      <Modal isOpen={modalOpen} onClose={activating ? undefined : () => setModalOpen(false)} title="Create New Academic Year">
         <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Session / Year Name *</label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. 2025-26"
-              className="input-field"
-              value={form.yearName}
-              onChange={(e) => setForm({ ...form, yearName: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <fieldset disabled={activating} className="min-w-0 space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Session / Year Name *</label>
               <input
-                type="date"
+                type="text"
+                required
+                placeholder="e.g. 2025-26"
                 className="input-field"
-                value={form.startDate}
-                onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                value={form.yearName}
+                onChange={(e) => setForm({ ...form, yearName: e.target.value })}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
-              <input
-                type="date"
-                className="input-field"
-                value={form.endDate}
-                onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-              />
-            </div>
-          </div>
 
-          <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded border border-amber-200">
-            Activating a new year archives the previous year&apos;s active allocations and passes. Student accounts remain, but every student must be registered for the new academic year and submit a new or renewal bus application.
-          </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={form.startDate}
+                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                <input
+                  type="date"
+                  className="input-field"
+                  value={form.endDate}
+                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded border border-amber-200">
+              Activating a new year archives the previous year&apos;s active allocations and passes. Student accounts remain, but every student must be registered for the new academic year and submit a new or renewal bus application.
+            </p>
+          </fieldset>
 
           <div className="flex justify-end gap-3 mt-6">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
-            <button type="submit" className="btn-primary">Create & Activate</button>
+            <button type="button" disabled={activating} onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
+            <PendingButton type="submit" pending={activating} pendingText="Activating academic year…">Create &amp; Activate</PendingButton>
           </div>
         </form>
       </Modal>

@@ -5,6 +5,8 @@ import { useToast } from '../../components/common/Toast';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PendingButton from '../../components/common/PendingButton';
+import usePendingAction from '../../hooks/usePendingAction';
 
 const TransferPage = () => {
   const [transfers, setTransfers] = useState([]);
@@ -13,7 +15,7 @@ const TransferPage = () => {
   const [boardingPoints, setBoardingPoints] = useState([]);
   const [formData, setFormData] = useState({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { pending: submitting, run: submitTransfer } = usePendingAction();
   const { dashboard: { data: dashboard, loading: dashboardLoading, error: dashboardError }, refreshDashboard } = useOutletContext();
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [cancellingTransfer, setCancellingTransfer] = useState(null);
@@ -65,23 +67,22 @@ const TransferPage = () => {
     setFormData({ ...formData, requestedBusId: event.target.value, requestedBoardingPointId: '' });
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    if (submitting || !eligible || !formData.reason.trim() ||
+    if (!eligible || !formData.reason.trim() ||
         !boardingPoints.some(point => String(point.id) === formData.requestedBoardingPointId)) return;
-    setSubmitting(true);
-    try {
-      await api.post('/student/transfers', { ...formData, reason: formData.reason.trim() });
-      addToast('Transfer request submitted', 'success');
-      setFormData({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
-      setBoardingPoints([]);
-      fetchTransfers();
-      refreshDashboard();
-    } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to submit request', 'error');
-    } finally {
-      setSubmitting(false);
-    }
+    return submitTransfer(async () => {
+      try {
+        await api.post('/student/transfers', { ...formData, reason: formData.reason.trim() });
+        addToast('Transfer request submitted', 'success');
+        setFormData({ requestedBusId: '', requestedBoardingPointId: '', reason: '' });
+        setBoardingPoints([]);
+        fetchTransfers();
+        refreshDashboard();
+      } catch (err) {
+        addToast(err.response?.data?.message || 'Failed to submit request', 'error');
+      }
+    });
   };
 
   const handleCancelTransfer = async () => {
@@ -194,7 +195,8 @@ const TransferPage = () => {
                 <textarea id="transfer-reason" required maxLength={500} rows="3" className="input-field" value={formData.reason} onChange={(e) => setFormData({...formData, reason: e.target.value})}></textarea>
               </div>
             </div>
-            <button type="submit" disabled={submitting || !formData.requestedBoardingPointId || !formData.reason.trim()} className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed">Submit Request</button>
+            <PendingButton type="submit" pending={submitting} pendingText="Submitting transfer request…"
+              disabled={!formData.requestedBoardingPointId || !formData.reason.trim()}>Submit Request</PendingButton>
           </fieldset>
         </form>
       </div>
@@ -223,6 +225,7 @@ const TransferPage = () => {
           </div>
         }
         confirmText="Yes, Cancel Transfer"
+        pendingText="Cancelling transfer…"
         confirmVariant="danger"
         onConfirm={handleCancelTransfer}
         onCancel={() => {

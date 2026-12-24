@@ -74,7 +74,8 @@ In-charge authorization is enforced by the backend. Changing frontend URLs or re
 - Activate or deactivate buses and boarding points with relationship safety checks
 - Create and manage In-charges and assign at most one bus per In-charge
 - Create, edit, activate, deactivate or permanently delete student accounts
-- Edit or delete eligible student applications and review fees, payments, passes, transfers and notifications
+- Review student applications, edit eligible requests, and approve or reject pending requests
+- Review fees, payments, passes, transfers and notifications
 - Search passes by pass ID, student name, roll number or bus number
 - Manage academic years
 - Inspect audit logs and individual student transport history
@@ -538,8 +539,8 @@ December 2026 read-model optimizations, security changes, measured comparisons,
 after the access-token purpose change.
 
 The production model treats applications, allocations, fees, payments, passes,
-transfers and audit events as historical records. Administrator "delete" actions
-archive students and cancel applications; they do not erase linked history.
+transfers and audit events as historical records. Archiving a student preserves
+their linked transport history. Cancelled applications remain visible for audit.
 
 Flyway migrations `V3` and `V4` add immutable application/allocation snapshots
 and academic-year-specific bus in-charge assignment history. Take and verify a

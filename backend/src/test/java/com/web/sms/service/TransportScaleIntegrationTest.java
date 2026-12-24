@@ -118,6 +118,18 @@ class TransportScaleIntegrationTest {
             request.setBusId(160L);
             request.setBoardingPointId(point);
             var first = applicationService.submitApplication(student, request);
+            String adminToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(1L,
+                    "auditadmin", "", com.web.sms.enums.Role.ADMIN, "Audit Admin", "ACTIVE"));
+            try (var client = java.net.http.HttpClient.newHttpClient()) {
+                var oldCancelRequest = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                        "http://127.0.0.1:" + port + "/api/admin/applications/" + first.getId()))
+                        .header("Authorization", "Bearer " + adminToken)
+                        .DELETE().build();
+                var response = client.send(oldCancelRequest, java.net.http.HttpResponse.BodyHandlers.discarding());
+                assertEquals(405, response.statusCode());
+                assertEquals("PUT", response.headers().firstValue("Allow").orElseThrow());
+            }
+            assertEquals("PENDING", jdbc.queryForObject("select status from bus_application where id=?", String.class, first.getId()));
             applicationService.approveApplication(first.getId(), "AUDIT_REACTIVATION");
             long fee = jdbc.queryForObject("select id from fee where student_id=? and academic_year_id=2",Long.class,student);
             var payment = new com.web.sms.dto.request.AdminManualPaymentRequest();
@@ -143,13 +155,21 @@ class TransportScaleIntegrationTest {
                     "AUDIT_REACTIVATION", "", com.web.sms.enums.Role.STUDENT, "Reactivation test", "ACTIVE"));
             String otherStudentToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(8000L,
                     "AUD08000", "", com.web.sms.enums.Role.STUDENT, "Other student", "ACTIVE"));
-            String manualReceipt = assertReceipt(manualId, oldToken, "Manual (transport office)");
+            String inchargeToken = tokens.generateToken(new com.web.sms.security.UserPrincipal(160L,
+                    "AUDT160", "", com.web.sms.enums.Role.INCHARGE, "Assigned in-charge", "ACTIVE"));
+            String manualReceipt = assertReceipt("student", manualId, oldToken, "Manual (transport office)");
             assertTrue(manualReceipt.contains("Remaining due after payment: INR 10,000.00"), manualReceipt);
-            String onlineReceipt = assertReceipt(onlineId, oldToken, "Online (Razorpay)");
+            String onlineReceipt = assertReceipt("student", onlineId, oldToken, "Online (Razorpay)");
             assertTrue(onlineReceipt.contains("Remaining due after payment: INR 0.00"), onlineReceipt);
+            assertEquals(manualReceipt, assertReceipt("admin", manualId, adminToken, "Manual (transport office)"));
+            assertEquals(onlineReceipt, assertReceipt("admin", onlineId, adminToken, "Online (Razorpay)"));
+            String adminReceiptPath = "/api/admin/payments/" + manualId + "/receipt";
+            assertEquals(403, get(adminReceiptPath, oldToken).statusCode());
+            assertEquals(403, get(adminReceiptPath, inchargeToken).statusCode());
             assertEquals(404, get("/api/student/payments/" + manualId + "/receipt", otherStudentToken).statusCode());
             long failed = insert("insert into payment (amount, status, created_at, fee_id, student_id) values (100, 'FAILED', now(), " + fee + ", " + student + ")");
             assertEquals(404, get("/api/student/payments/" + failed + "/receipt", oldToken).statusCode());
+            assertEquals(404, get("/api/admin/payments/" + failed + "/receipt", adminToken).statusCode());
 
             assertThrows(com.web.sms.exception.BadRequestException.class,
                     () -> admins.updateStudentStatus(student, "INACTIVE", "Deactivate AUD08000", "AUDIT_REACTIVATION"));
@@ -190,11 +210,11 @@ class TransportScaleIntegrationTest {
         }
     }
 
-    private String assertReceipt(long id, String token, String mode) throws Exception {
+    private String assertReceipt(String portal, long id, String token, String mode) throws Exception {
         byte[] bytes;
         try (var client = java.net.http.HttpClient.newHttpClient()) {
             var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
-                    "http://127.0.0.1:" + port + "/api/student/payments/" + id + "/receipt"))
+                    "http://127.0.0.1:" + port + "/api/" + portal + "/payments/" + id + "/receipt"))
                     .header("Authorization", "Bearer " + token).build();
             var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofByteArray());
             assertEquals(200, response.statusCode());

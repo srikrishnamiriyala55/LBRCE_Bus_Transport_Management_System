@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -95,6 +96,7 @@ import com.web.sms.service.TransferService;
 import com.web.sms.service.TransportReportService;
 import com.web.sms.service.StudentHistoryService;
 import com.web.sms.service.RazorpayPaymentService;
+import com.web.sms.service.PaymentReceiptPdfService;
 
 import jakarta.validation.Valid;
 
@@ -134,6 +136,7 @@ public class AdminController {
     private final StudentAcademicDetailsRepository studentAcademicDetailsRepo;
     private final StudentHistoryService studentHistoryService;
     private final RazorpayPaymentService razorpayPaymentService;
+    private final PaymentReceiptPdfService receipts;
 
     public AdminController(AdminService adminService,
                            BusService busService,
@@ -154,7 +157,8 @@ public class AdminController {
                            InchargeRepository inchargeRepo, TransportReportService reportService,
                            PassService passService, FeeService feeService, StudentAcademicDetailsRepository studentAcademicDetailsRepo,
                            StudentHistoryService studentHistoryService,
-                           RazorpayPaymentService razorpayPaymentService) {
+                           RazorpayPaymentService razorpayPaymentService,
+                           PaymentReceiptPdfService receipts) {
         this.adminService = adminService;
         this.busService = busService;
         this.inchargeService = inchargeService;
@@ -177,6 +181,7 @@ public class AdminController {
         this.studentAcademicDetailsRepo=studentAcademicDetailsRepo;
         this.studentHistoryService=studentHistoryService;
         this.razorpayPaymentService=razorpayPaymentService;
+        this.receipts = receipts;
     }
 
     private UserPrincipal getCurrentUser() {
@@ -434,7 +439,6 @@ public class AdminController {
                 getCurrentUser().getUsername(), null);
     }
     @PutMapping("/applications/{id}") public ApplicationResponse updateApplication(@PathVariable Long id,@Valid @RequestBody UpdateApplicationRequest req){return applicationService.updateApplication(id,req,getCurrentUser().getUsername());}
-    @DeleteMapping("/applications/{id}") public void deleteApplication(@PathVariable Long id){applicationService.deleteApplication(id,getCurrentUser().getUsername());}
 
     @GetMapping("/applications/{id}/student-details")
     public StudentProfileResponse getApplicationStudentDetails(@PathVariable Long id) {
@@ -506,6 +510,15 @@ public class AdminController {
     @PostMapping("/payments/{orderId}/reconcile")
     public PaymentResponse reconcilePayment(@PathVariable String orderId) {
         return razorpayPaymentService.reconcileOrder(orderId);
+    }
+
+    @GetMapping("/payments/{paymentId}/receipt")
+    public ResponseEntity<byte[]> downloadPaymentReceipt(@PathVariable Long paymentId) {
+        byte[] pdf = receipts.downloadForAdmin(paymentId);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=fee-receipt-BTMS-" + paymentId + ".pdf")
+                .body(pdf);
     }
 
     @GetMapping("/payments")

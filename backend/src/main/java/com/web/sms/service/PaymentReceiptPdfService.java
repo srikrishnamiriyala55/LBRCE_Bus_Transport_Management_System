@@ -60,7 +60,16 @@ public class PaymentReceiptPdfService {
     }
 
     public byte[] download(long studentId, long paymentId) {
-        // A receipt is available only for a payment credited to this student's account.
+        return downloadReceipt(paymentId, studentId);
+    }
+
+    public byte[] downloadForAdmin(long paymentId) {
+        return downloadReceipt(paymentId, null);
+    }
+
+    private byte[] downloadReceipt(long paymentId, Long studentId) {
+        String ownershipFilter = studentId == null ? "" : " and p.student_id = ?";
+        Object[] parameters = studentId == null ? new Object[]{paymentId} : new Object[]{paymentId, studentId};
         var rows = jdbc.query("""
                 select p.id, p.amount, coalesce(p.paid_at, p.created_at) receipt_date,
                        coalesce(nullif(p.transaction_id,''), nullif(p.order_id,'')) payment_reference,
@@ -78,13 +87,13 @@ public class PaymentReceiptPdfService {
                 join academic_year ay on ay.id = f.academic_year_id
                 left join transport_allocation a on a.id = f.allocation_id
                 left join student_academic_details d on d.student_id = s.id and d.academic_year_id = ay.id
-                where p.id = ? and p.student_id = ? and p.status = 'SUCCESS' and p.amount > 0
-                """, (rs, index) -> new Receipt(rs.getLong("id"), rs.getLong("amount"),
+                where p.id = ? and p.status = 'SUCCESS' and p.amount > 0
+                """ + ownershipFilter, (rs, index) -> new Receipt(rs.getLong("id"), rs.getLong("amount"),
                 rs.getObject("receipt_date", LocalDateTime.class), rs.getString("payment_reference"),
                 rs.getString("gateway_name"), rs.getString("roll_number"), rs.getString("student_name"),
                 rs.getString("parent_name"), rs.getString("year_name"), rs.getString("branch"),
                 rs.getString("study_year"), rs.getString("semester"), rs.getLong("total_fee"),
-                rs.getLong("paid_to_date"), rs.getBoolean("captured_balance")), paymentId, studentId);
+                rs.getLong("paid_to_date"), rs.getBoolean("captured_balance")), parameters);
         if (rows.isEmpty()) throw new ResourceNotFoundException("Payment receipt not found");
         return render(rows.getFirst());
     }
